@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.1.0 (first release)
+
+First release of Glow DCC, a Home Assistant integration for smart meter data
+from the Hildebrand Glowmarkt (Bright) API. It runs alongside the existing
+`hildebrandglow_dcc` integration and doesn't change it.
+
+- **Setup from the UI** with your Bright email and password, re-login when
+  the password changes, and one device per property.
+- **Hourly statistics for the Energy dashboard**: electricity import, export
+  (if your account has it) and gas in kWh, with cost in £. Each hour is
+  recorded at the time the energy was used, and the last 3 days are re-read
+  on every poll so data that arrives hours late is filled in. History is
+  back-filled to the first reading Glowmarkt holds.
+- **Cost** from Glowmarkt plus the daily standing charge, or from your own
+  tariff (dated periods, one or two rates, clock times follow GMT/BST). A
+  warning in Repairs when Glowmarkt's cost and your tariff disagree.
+- **Sensors**: usage and cost today and yesterday, unit rate, standing
+  charge, latest data, a "no new data" sensor, and an estimated electricity
+  meter reading from a reading you enter.
+- **Warnings in Repairs** when data stops arriving, Glowmarkt refuses a
+  property's data, or its permission to read a meter ends within 30 days.
+- **Diagnostics** with your login, meter numbers and IDs left out.
+
+Needs Home Assistant 2026.9 or later.
