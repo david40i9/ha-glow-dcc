@@ -14,23 +14,34 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 
+import probatio as vol
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import service
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.recorder import get_instance
+from homeassistant.helpers.typing import ConfigType
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
 from .const import DOMAIN, SUPPORTED_CLASSIFIERS
+from .meter_reading import MeterReadingStore
 from .statistics import StatisticsImporter
 
 # Poll a few minutes after each half hour, when new readings are most likely.
 POLL_MINUTES = (7, 37)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+SERVICE_SET_METER_READING = "set_meter_reading"
+ATTR_READING = "reading"
+ATTR_TAKEN_AT = "taken_at"
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 __all__ = ["DOMAIN"]
 
@@ -42,6 +53,7 @@ class GlowRuntimeData:
     client: GlowmarktClient
     virtual_entities: list[VirtualEntity]
     importer: StatisticsImporter
+    meter_readings: MeterReadingStore
 
 
 type GlowConfigEntry = ConfigEntry[GlowRuntimeData]
@@ -54,6 +66,22 @@ def supported(entities: list[VirtualEntity]) -> list[VirtualEntity]:
         for entity in entities
         if any(r.classifier in SUPPORTED_CLASSIFIERS for r in entity.resources)
     ]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the "set meter reading" action (used on the meter reading sensor)."""
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        SERVICE_SET_METER_READING,
+        entity_domain=SENSOR_DOMAIN,
+        schema={
+            vol.Required(ATTR_READING): vol.All(vol.Coerce(float), vol.Range(min=0)),
+            vol.Optional(ATTR_TAKEN_AT): cv.datetime,
+        },
+        func="async_set_meter_reading",
+    )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool:
@@ -74,9 +102,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
             translation_domain=DOMAIN, translation_key="cannot_connect"
         ) from err
 
-    importer = StatisticsImporter(hass, entry, client, entities)
+    meter_readings = MeterReadingStore(hass, entry.entry_id)
+    await meter_readings.async_load()
+    importer = StatisticsImporter(hass, entry, client, entities, meter_readings)
     entry.runtime_data = GlowRuntimeData(
-        client=client, virtual_entities=entities, importer=importer
+        client=client,
+        virtual_entities=entities,
+        importer=importer,
+        meter_readings=meter_readings,
     )
 
     device_registry = dr.async_get(hass)
@@ -126,7 +159,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> boo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
-    """Clear this account's warnings from Repairs when it is deleted."""
+    """Clear this account's warnings and saved meter readings when it is deleted."""
+    await MeterReadingStore(hass, entry.entry_id).async_remove()
     registry = ir.async_get(hass)
     for domain, issue_id in list(registry.issues):
         if domain == DOMAIN and entry.entry_id in issue_id:

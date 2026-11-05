@@ -10,7 +10,7 @@ dashboard, even when the data reaches Glowmarkt hours late.
 > long-term statistics for the Energy dashboard, back-filled to the first
 > reading Glowmarkt holds. You can enter your tariff to add the standing
 > charge and check Glowmarkt's cost. Sensors show today and yesterday, the
-> rates, and whether data has stopped arriving.
+> rates, whether data has stopped arriving and an estimated meter reading.
 
 ## Why another Glow integration?
 
@@ -108,10 +108,23 @@ Each property's device has, for each meter:
 | *Meter* latest data | When the newest half hour Glowmarkt holds ended |
 | *Meter* no new data | On when the newest data is more than a day old |
 
-(Export has usage and latest data only.) Smart meter data is hours late, so
+| *Meter* meter reading (estimated) | Electricity only: a reading you enter plus the usage since |
+
+(Export has usage, latest data and meter reading only.) Smart meter data is hours late, so
 "today" starts low and catches up. Use these for cards and automations, not
 for the Energy dashboard: use the statistics above there. The unit rate can
 also be used as the Energy dashboard's "entity with the current price".
+
+### Estimated meter reading
+
+Glowmarkt can't give the number on your meter's display, so this sensor
+estimates it. Read your meter, then go to **Developer tools → Actions**, pick
+**Glow DCC: Set meter reading**, choose the "meter reading (estimated)"
+sensor and enter the number in kWh (and, if it wasn't just now, when you read
+it). From then on the sensor shows your reading plus the usage Glowmarkt
+reports after it. Readings are matched to the nearest hour, and any half
+hours Glowmarkt never receives make it drift low, so enter a fresh reading
+now and then. Gas is left out because gas meters read in cubic metres.
 
 ## Warnings
 
@@ -128,7 +141,6 @@ These appear in **Settings → Repairs** and clear themselves:
 - Electricity import, electricity export (if your account has it) and gas
 - Usage in kWh and cost in GBP, as hourly long-term statistics for the Energy
   dashboard, back-filled as far as Glowmarkt holds data
-- An estimated meter reading, from a reading you enter
 
 ## Development
 

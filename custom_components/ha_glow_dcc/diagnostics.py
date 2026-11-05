@@ -48,6 +48,7 @@ async def async_get_config_entry_diagnostics(
                 "latest_data": summary.latest.isoformat() if summary.latest else None,
                 "days": sorted(day.isoformat() for day in summary.usage),
                 "your_tariff_periods": len(summary.periods),
+                "meter_reading_set": summary.meter_reading is not None,
                 "glow_rate_windows": len(summary.glow_tariff.windows)
                 if summary.glow_tariff
                 else None,

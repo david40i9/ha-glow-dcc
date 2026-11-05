@@ -1,0 +1,20 @@
+set_meter_reading:
+  target:
+    entity:
+      domain: sensor
+      integration: ha_glow_dcc
+  fields:
+    reading:
+      required: true
+      example: 12345.6
+      selector:
+        number:
+          min: 0
+          max: 9999999
+          step: 0.1
+          mode: box
+          unit_of_measurement: kWh
+    taken_at:
+      required: false
+      selector:
+        datetime:
