@@ -86,6 +86,48 @@
     "cost_mismatch": {
       "title": "Glowmarkt's {meter} cost doesn't match your tariff",
       "description": "For {property}, Glowmarkt priced {meter} on {day} at {glow}, but your tariff gives {tariff} (unit charges only, before the standing charge). {days} recent day(s) disagree by more than 5%.\n\nGlowmarkt's tariff for your meter may be wrong. To price this meter from your tariff instead, go to Settings → Devices & services → Glow DCC → Configure → Choose where cost comes from. This warning clears itself when the costs agree again."
+    },
+    "stale_data": {
+      "title": "No new {meter} data for {property}",
+      "description": "The newest {meter} reading Glowmarkt holds for {property} is from {latest}. Smart meter data is often a few hours late, but more than a day usually means the meter or its communications hub has stopped sending data.\n\nCheck the Bright app. If it is missing there too, contact your energy supplier. This warning clears itself when data arrives again."
+    },
+    "data_refused": {
+      "title": "Glowmarkt refuses data for {property}",
+      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app, then reload Glow DCC (Settings → Devices & services → Glow DCC → ⋮ → Reload). If you have moved, you can ignore this warning."
+    },
+    "consent_expiring": {
+      "title": "Glowmarkt's access to your meter data ends soon",
+      "description": "Your permission for Glowmarkt to read {count} meter(s) ends on {day}. After that no new data will arrive.\n\nRenew it in the Bright app before then. This warning clears itself once it has been renewed."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "usage_today": {
+        "name": "{meter} today"
+      },
+      "usage_yesterday": {
+        "name": "{meter} yesterday"
+      },
+      "cost_today": {
+        "name": "{meter} cost today"
+      },
+      "cost_yesterday": {
+        "name": "{meter} cost yesterday"
+      },
+      "unit_rate": {
+        "name": "{meter} unit rate"
+      },
+      "standing_charge": {
+        "name": "{meter} standing charge"
+      },
+      "latest_data": {
+        "name": "{meter} latest data"
+      }
+    },
+    "binary_sensor": {
+      "stale_data": {
+        "name": "{meter} no new data"
+      }
     }
   }
 }

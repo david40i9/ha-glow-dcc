@@ -36,7 +36,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
@@ -53,6 +53,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
@@ -65,6 +66,7 @@ from .api import (
     GlowmarktRequestError,
     Reading,
     Resource,
+    Tariff,
     VirtualEntity,
 )
 from .const import (
@@ -83,7 +85,9 @@ from .tariff import (
     TariffPeriod,
     add_standing_charges,
     compare_days,
+    local_day,
     local_midnight,
+    period_for,
     periods_from_options,
     tariff_cost_hours,
 )
@@ -97,7 +101,19 @@ HOUR = timedelta(hours=1)
 HALF_HOUR = timedelta(minutes=30)
 REREAD = timedelta(days=3)
 GLOW_TARIFF_REFRESH = timedelta(hours=6)
+CONSENT_REFRESH = timedelta(days=1)
+# Warn this long before Glowmarkt's permission to read a meter runs out.
+CONSENT_WARNING = timedelta(days=30)
+# Warn when a meter's newest reading is older than this.
+STALE_AFTER = timedelta(hours=24)
+# Days of daily totals kept in memory for the sensors (today and yesterday).
+SUMMARY_DAYS = 2
 CURRENCY = "GBP"
+
+
+def signal_updated(entry_id: str) -> str:
+    """Dispatcher signal sent after every import pass."""
+    return f"{DOMAIN}_{entry_id}_updated"
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +156,64 @@ PAIRINGS: tuple[Pairing, ...] = (
         Series("gas_cost", "gas cost", CURRENCY, None),
     ),
 )
+
+
+@dataclass(slots=True)
+class MeterSummary:
+    """What the sensors show for one meter of one property.
+
+    Daily totals are by local day. Cost includes the standing charge.
+    """
+
+    usage: dict[date, float] = field(default_factory=dict)
+    cost: dict[date, float] | None = None
+    latest: datetime | None = None  # end of the newest half hour received
+    periods: list[TariffPeriod] = field(default_factory=list)  # your tariff
+    glow_standing: list[TariffPeriod] = field(default_factory=list)
+    glow_tariff: Tariff | None = None
+
+    def unit_rate(self, now: datetime, tz: tzinfo) -> float | None:
+        """Pence per kWh right now: your tariff if entered, else Glowmarkt's."""
+        local = now.astimezone(tz)
+        period = period_for(self.periods, local.date())
+        if period is not None:
+            return period.rate_at(local.time())
+        if self.glow_tariff is not None:
+            return self.glow_tariff.rate_at(now)
+        return None
+
+    def standing_charge(self, now: datetime, tz: tzinfo) -> float | None:
+        """Pence per day today: your tariff if entered, else Glowmarkt's."""
+        day = local_day(now, tz)
+        for periods in (self.periods, self.glow_standing):
+            period = period_for(periods, day)
+            if period is not None:
+                return period.standing_charge
+        if self.glow_tariff is not None:
+            return self.glow_tariff.standing_charge
+        return None
+
+    def is_stale(self, now: datetime) -> bool | None:
+        """True when the newest reading is more than a day old."""
+        if self.latest is None:
+            return None
+        return now - self.latest > STALE_AFTER
+
+
+def daily_totals(hours: dict[datetime, float], tz: tzinfo, since: date) -> dict[date, float]:
+    """Hourly values added up by local day, for days from ``since``."""
+    days: dict[date, float] = {}
+    for hour, value in hours.items():
+        day = local_day(hour, tz)
+        if day >= since:
+            days[day] = days.get(day, 0.0) + value
+    return days
+
+
+def newest_reading_end(readings: Iterable[Reading]) -> datetime | None:
+    """End of the newest half hour that has a value."""
+    starts = [r.start for r in readings if r.value is not None]
+    return max(starts) + HALF_HOUR if starts else None
 
 
 # --------------------------------------------------------------- pure helpers
@@ -225,9 +299,13 @@ class StatisticsImporter:
         self.last_success: datetime | None = None
         # Latest daily cost comparison per meter (for diagnostics).
         self.cost_checks: dict[str, list[DayCheck]] = {}
-        # Glowmarkt's standing charge history per cost resource, refreshed
-        # every few hours: (fetched at, periods).
+        # Glowmarkt's standing charge history and current tariff per cost
+        # resource, refreshed every few hours: (fetched at, value).
         self._glow_standing: dict[str, tuple[datetime, list[TariffPeriod]]] = {}
+        self._glow_tariff: dict[str, tuple[datetime, Tariff | None]] = {}
+        # What the sensors show, per (property ID, meter key).
+        self.summaries: dict[tuple[str, str], MeterSummary] = {}
+        self._consents_checked: datetime | None = None
 
     def cost_statistic_ids(self) -> list[str]:
         """Every cost statistic this account can write (for a rebuild)."""
@@ -257,6 +335,8 @@ class StatisticsImporter:
                 _LOGGER.warning("Glowmarkt import failed, will retry next poll: %s", err)
             else:
                 self.last_success = dt_util.utcnow()
+            finally:
+                async_dispatcher_send(self.hass, signal_updated(self.entry.entry_id))
 
     async def _import_all(self) -> None:
         end = floor_half_hour(dt_util.utcnow())
@@ -279,6 +359,11 @@ class StatisticsImporter:
                         pairing.usage.label,
                     )
                     self.refused.add(usage.resource_id)
+                    self.summaries.pop((entity.ve_id, pairing.usage.key), None)
+                else:
+                    self._check_stale(entity, pairing)
+            self._check_refused(entity)
+        await self._check_consents()
 
     async def _import_pair(
         self,
@@ -297,8 +382,15 @@ class StatisticsImporter:
         if cost_resource is not None and pairing.cost is not None:
             sids.append(statistic_id(pairing.cost, cost_resource.resource_id))
 
-        start = await self._window_start(sids, usage, end)
+        summary = self.summaries.setdefault((entity.ve_id, pairing.usage.key), MeterSummary())
+        summary.periods = periods
+        since = local_day(end, tz) - timedelta(days=SUMMARY_DAYS - 1)
+
+        start = await self._window_start(sids, usage, end, summary)
         if start is None or start >= end:
+            summary.usage = {}
+            if summary.cost is not None:
+                summary.cost = {}
             return
         start = local_midnight(start, tz).astimezone(start.tzinfo)
 
@@ -307,6 +399,8 @@ class StatisticsImporter:
         )
         usage_hours = complete_hours(readings)
         await self._write(pairing.usage, usage, entity, usage_hours, start)
+        summary.latest = newest_reading_end(readings) or summary.latest
+        summary.usage = daily_totals(usage_hours, tz, since)
 
         if cost_resource is None or pairing.cost is None:
             return
@@ -330,9 +424,14 @@ class StatisticsImporter:
         unit_cost = mine if use_mine else glow_hours
         # The standing charge comes from your tariff if you have entered one,
         # otherwise from Glowmarkt's own tariff history.
-        standing = periods or (await self._glow_standing_periods(cost) if cost else [])
+        glow_standing = await self._glow_standing_periods(cost) if cost else []
+        standing = periods or glow_standing
         total = add_standing_charges(unit_cost, standing, tz) if standing else unit_cost
         await self._write(pairing.cost, cost_resource, entity, total, start)
+        summary.cost = daily_totals(total, tz, since)
+        summary.glow_standing = glow_standing
+        if cost is not None and not periods:
+            summary.glow_tariff = await self._glow_current_tariff(cost)
 
         if cost is not None and periods:
             self._check_cost(entity, pairing, glow_hours, mine, usage_hours, tz, source)
@@ -358,6 +457,94 @@ class StatisticsImporter:
         ]
         self._glow_standing[cost.resource_id] = (now, periods)
         return periods
+
+    async def _glow_current_tariff(self, cost: Resource) -> Tariff | None:
+        """The tariff Glowmarkt is applying now (for the unit rate sensor)."""
+        cached = self._glow_tariff.get(cost.resource_id)
+        now = dt_util.utcnow()
+        if cached and now - cached[0] < GLOW_TARIFF_REFRESH:
+            return cached[1]
+        try:
+            tariff = await self.client.get_tariff(cost.resource_id)
+        except (GlowmarktConnectionError, GlowmarktRequestError) as err:
+            _LOGGER.debug("Could not read Glowmarkt's tariff: %s", err)
+            return cached[1] if cached else None
+        self._glow_tariff[cost.resource_id] = (now, tariff)
+        return tariff
+
+    def _check_stale(self, entity: VirtualEntity, pairing: Pairing) -> None:
+        """Raise or clear the "no new data" warning for one meter."""
+        summary = self.summaries.get((entity.ve_id, pairing.usage.key))
+        issue_id = f"stale_{self.entry.entry_id}_{entity.ve_id}_{pairing.usage.key}"
+        if summary is None or summary.latest is None or not summary.is_stale(dt_util.utcnow()):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        latest = dt_util.as_local(summary.latest)
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="stale_data",
+            translation_placeholders={
+                "meter": pairing.usage.label,
+                "property": entity.name or "your property",
+                "latest": f"{latest:%H:%M} on {latest.day} {latest:%b %Y}",
+            },
+        )
+
+    def _check_refused(self, entity: VirtualEntity) -> None:
+        """Raise or clear the "Glowmarkt refuses data" warning for a property."""
+        issue_id = f"data_refused_{self.entry.entry_id}_{entity.ve_id}"
+        if not any(r.resource_id in self.refused for r in entity.resources):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="data_refused",
+            translation_placeholders={"property": entity.name or "your property"},
+        )
+
+    async def _check_consents(self) -> None:
+        """Once a day, warn when a meter's data consent is about to run out."""
+        now = dt_util.utcnow()
+        if self._consents_checked and now - self._consents_checked < CONSENT_REFRESH:
+            return
+        try:
+            consents = await self.client.get_consents()
+        except (GlowmarktConnectionError, GlowmarktRequestError) as err:
+            _LOGGER.debug("Could not read Glowmarkt's consent status: %s", err)
+            return
+        self._consents_checked = now
+        issue_id = f"consent_expiring_{self.entry.entry_id}"
+        ending = sorted(
+            consent.valid_until
+            for consent in consents
+            if consent.verified
+            and consent.valid_until is not None
+            and now < consent.valid_until <= now + CONSENT_WARNING
+        )
+        if not ending:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        first = dt_util.as_local(ending[0])
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="consent_expiring",
+            translation_placeholders={
+                "day": f"{first.day} {first:%b %Y}",
+                "count": str(len(ending)),
+            },
+        )
 
     def _check_cost(
         self,
@@ -398,7 +585,7 @@ class StatisticsImporter:
         )
 
     async def _window_start(
-        self, sids: list[str], usage: Resource, end: datetime
+        self, sids: list[str], usage: Resource, end: datetime, summary: MeterSummary
     ) -> datetime | None:
         """Where this poll's fetch window begins."""
         last_starts = [await self._last_stat_start(sid) for sid in sids]
@@ -420,6 +607,8 @@ class StatisticsImporter:
             # ask Glowmarkt for its newest reading before re-fetching weeks of
             # empty history every poll.
             newest = await self.client.get_last_time(usage.resource_id)
+            if newest is not None:
+                summary.latest = newest + HALF_HOUR
             if newest is not None and floor_hour(newest) <= oldest_last:
                 return None
         return min(reread_from, oldest_last + HOUR)

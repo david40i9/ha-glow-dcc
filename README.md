@@ -9,7 +9,8 @@ dashboard, even when the data reaches Glowmarkt hours late.
 > (one device per property) and imports half-hourly usage and cost into
 > long-term statistics for the Energy dashboard, back-filled to the first
 > reading Glowmarkt holds. You can enter your tariff to add the standing
-> charge and check Glowmarkt's cost. There are no sensors yet.
+> charge and check Glowmarkt's cost. Sensors show today and yesterday, the
+> rates, and whether data has stopped arriving.
 
 ## Why another Glow integration?
 
@@ -93,14 +94,41 @@ compared with your usage × your tariff. If they differ by more than 5% (or
 10p), a warning appears in **Settings → Repairs**. Saving a change rebuilds the
 cost history from the start.
 
+## Sensors
+
+Each property's device has, for each meter:
+
+| Sensor | Shows |
+|---|---|
+| *Meter* today | kWh so far today, as far as Glowmarkt has it |
+| *Meter* yesterday | kWh for yesterday |
+| *Meter* cost today / cost yesterday | £, including the standing charge |
+| *Meter* unit rate | £/kWh now: your tariff if entered, otherwise Glowmarkt's |
+| *Meter* standing charge | £ per day |
+| *Meter* latest data | When the newest half hour Glowmarkt holds ended |
+| *Meter* no new data | On when the newest data is more than a day old |
+
+(Export has usage and latest data only.) Smart meter data is hours late, so
+"today" starts low and catches up. Use these for cards and automations, not
+for the Energy dashboard: use the statistics above there. The unit rate can
+also be used as the Energy dashboard's "entity with the current price".
+
+## Warnings
+
+These appear in **Settings → Repairs** and clear themselves:
+
+- **No new data**: a meter's newest reading is more than a day old.
+- **Glowmarkt refuses data**: usually expired permission or an old address.
+- **Access ends soon**: Glowmarkt's permission to read a meter runs out in
+  the next 30 days. Renew it in the Bright app.
+- **Cost doesn't match your tariff**: see above.
+
 ## What it will provide
 
 - Electricity import, electricity export (if your account has it) and gas
 - Usage in kWh and cost in GBP, as hourly long-term statistics for the Energy
   dashboard, back-filled as far as Glowmarkt holds data
-- Sensors for yesterday and today so far, unit rate and standing charge
-- Warnings in Repairs when data stops arriving or your data consent is about
-  to expire
+- An estimated meter reading, from a reading you enter
 
 ## Development
 

@@ -29,7 +29,7 @@ import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import aiohttp
@@ -92,6 +92,33 @@ class Reading:
 
 
 @dataclass(frozen=True, slots=True)
+class RateWindow:
+    """A time-of-use rate (pence/kWh) between two clock times, end exclusive.
+
+    ``end <= start`` means the window runs past midnight ("23:00-00:00").
+    """
+
+    start: time
+    end: time
+    rate: float
+
+    def contains(self, clock: time) -> bool:
+        if self.start < self.end:
+            return self.start <= clock < self.end
+        return clock >= self.start or clock < self.end
+
+
+def _parse_window(text: Any) -> tuple[time, time] | None:
+    if not isinstance(text, str) or "-" not in text:
+        return None
+    first, _, second = text.partition("-")
+    try:
+        return time.fromisoformat(first.strip()), time.fromisoformat(second.strip())
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
 class Tariff:
     """The tariff Glowmarkt says it is applying to a resource.
 
@@ -105,6 +132,19 @@ class Tariff:
     rates: tuple[float, ...]
     plan_type: str | None
     raw: Mapping[str, Any] = field(repr=False, compare=False, hash=False)
+    windows: tuple[RateWindow, ...] = ()
+
+    def rate_at(self, when: datetime) -> float | None:
+        """Pence per kWh Glowmarkt would apply at ``when``.
+
+        Time-of-use windows are matched on the UTC clock: that is how
+        Glowmarkt applied them in 2026 (an hour out during BST).
+        """
+        clock = when.astimezone(UTC).time()
+        for window in self.windows:
+            if window.contains(clock):
+                return window.rate
+        return self.rates[0] if self.rates else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,6 +476,7 @@ class GlowmarktClient:
         entry: Mapping[str, Any] = data[0]
         standing: float | None = None
         rates: list[float] = []
+        windows: list[RateWindow] = []
         structure = entry.get("structure") or entry.get("plan") or []
         if isinstance(structure, list) and structure and isinstance(structure[0], Mapping):
             for detail in structure[0].get("planDetail", []):
@@ -443,7 +484,12 @@ class GlowmarktClient:
                     continue
                 if isinstance(detail.get("standing"), int | float):
                     standing = float(detail["standing"])
-                rate = detail.get("rate", detail.get("tourate"))
+                window = _parse_window(detail.get("time"))
+                tou = detail.get("tourate")
+                if window is not None and isinstance(tou, int | float):
+                    windows.append(RateWindow(window[0], window[1], float(tou)))
+                    continue
+                rate = detail.get("rate", tou)
                 if isinstance(rate, int | float):
                     rates.append(float(rate))
         current = entry.get("currentRates")
@@ -458,6 +504,7 @@ class GlowmarktClient:
             rates=tuple(rates),
             plan_type=str(entry["type"]) if entry.get("type") else None,
             raw=entry,
+            windows=tuple(windows),
         )
 
     async def get_standing_charge_history(self, resource_id: str) -> list[tuple[date, float]]:

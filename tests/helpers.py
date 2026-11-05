@@ -30,6 +30,7 @@ def mock_account(
     login: dict[str, Any] | None = None,
     entities: Any = None,
     resources: Any = None,
+    consents: Any = None,
 ) -> None:
     """Register the calls the integration makes when it logs in and looks for meters."""
     mocked.post(
@@ -44,6 +45,10 @@ def mock_account(
     mocked.get(
         VE_RESOURCES,
         json=resources if resources is not None else load_fixture("virtualentity_resources.json"),
+    )
+    mocked.get(
+        f"{BASE}/user/verification/status",
+        json=consents if consents is not None else load_fixture("verification_status.json"),
     )
 
 

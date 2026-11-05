@@ -1,0 +1,201 @@
+"""Sensors: usage and cost today and yesterday, rates, and newest data.
+
+These are for looking at, not for the Energy dashboard. Smart meter data
+arrives hours late, so "today" is "today so far, as far as Glowmarkt has
+it". The Energy dashboard should use the hourly statistics instead (see
+``statistics.py``). That is why none of these has a state class.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+)
+from homeassistant.const import EntityCategory, UnitOfEnergy
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_change
+from homeassistant.util import dt as dt_util
+
+from .api import Resource, VirtualEntity
+from .entity import GlowMeterEntity
+from .statistics import CURRENCY, PAIRINGS, MeterSummary, Pairing
+from .tariff import periods_from_options
+
+if TYPE_CHECKING:
+    from . import GlowConfigEntry
+
+# Entities only change when an import pass finishes.
+PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class GlowSensorDescription(SensorEntityDescription):
+    """How to work out one sensor's value from a meter summary."""
+
+    value: Callable[[MeterSummary, datetime], float | datetime | None]
+    needs_cost: bool = False
+    # Rates change on the half hour, so re-check them then.
+    half_hourly: bool = False
+
+
+def _today(now: datetime) -> date:
+    return dt_util.as_local(now).date()
+
+
+def _day_total(
+    days: dict[date, float] | None, day: date, summary: MeterSummary, now: datetime
+) -> float | None:
+    """A day's total. Nothing in yet counts as 0, unless the meter has gone quiet."""
+    if days is None:
+        return None
+    if day in days:
+        return days[day]
+    return None if summary.is_stale(now) is not False else 0.0
+
+
+def _pounds(pence: float | None) -> float | None:
+    return None if pence is None else pence / 100
+
+
+SENSORS: tuple[GlowSensorDescription, ...] = (
+    GlowSensorDescription(
+        key="usage_today",
+        translation_key="usage_today",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        value=lambda s, now: _day_total(s.usage, _today(now), s, now),
+    ),
+    GlowSensorDescription(
+        key="usage_yesterday",
+        translation_key="usage_yesterday",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        value=lambda s, now: _day_total(s.usage, _today(now) - timedelta(days=1), s, now),
+    ),
+    GlowSensorDescription(
+        key="cost_today",
+        translation_key="cost_today",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement=CURRENCY,
+        suggested_display_precision=2,
+        needs_cost=True,
+        value=lambda s, now: _day_total(s.cost, _today(now), s, now),
+    ),
+    GlowSensorDescription(
+        key="cost_yesterday",
+        translation_key="cost_yesterday",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement=CURRENCY,
+        suggested_display_precision=2,
+        needs_cost=True,
+        value=lambda s, now: _day_total(s.cost, _today(now) - timedelta(days=1), s, now),
+    ),
+    GlowSensorDescription(
+        key="unit_rate",
+        translation_key="unit_rate",
+        native_unit_of_measurement=f"{CURRENCY}/{UnitOfEnergy.KILO_WATT_HOUR}",
+        suggested_display_precision=4,
+        needs_cost=True,
+        half_hourly=True,
+        value=lambda s, now: _pounds(s.unit_rate(now, dt_util.get_default_time_zone())),
+    ),
+    GlowSensorDescription(
+        key="standing_charge",
+        translation_key="standing_charge",
+        native_unit_of_measurement=f"{CURRENCY}/d",
+        suggested_display_precision=4,
+        needs_cost=True,
+        value=lambda s, now: _pounds(s.standing_charge(now, dt_util.get_default_time_zone())),
+    ),
+    GlowSensorDescription(
+        key="latest_data",
+        translation_key="latest_data",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value=lambda s, _now: s.latest,
+    ),
+)
+
+
+def has_cost(entry: GlowConfigEntry, pairing: Pairing, resources: dict[str, Resource]) -> bool:
+    """Whether a cost is worked out for this meter (Glowmarkt's or your tariff's)."""
+    if pairing.cost is None:
+        return False
+    if pairing.cost_classifier in resources:
+        return True
+    return bool(periods_from_options(entry.options, pairing.usage.key))
+
+
+def meters(entities: list[VirtualEntity]) -> list[tuple[VirtualEntity, Pairing, Resource]]:
+    """Every (property, meter, usage resource) the account has."""
+    found = []
+    for entity in entities:
+        by_classifier = {r.classifier: r for r in entity.resources}
+        for pairing in PAIRINGS:
+            usage = by_classifier.get(pairing.usage_classifier)
+            if usage is not None:
+                found.append((entity, pairing, usage))
+    return found
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GlowConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """One set of sensors per meter per property."""
+    sensors: list[GlowSensor] = []
+    for entity, pairing, usage in meters(entry.runtime_data.virtual_entities):
+        resources = {r.classifier: r for r in entity.resources}
+        cost = has_cost(entry, pairing, resources)
+        sensors.extend(
+            GlowSensor(entry, entity, pairing, usage, description)
+            for description in SENSORS
+            if cost or not description.needs_cost
+        )
+    async_add_entities(sensors)
+
+
+class GlowSensor(GlowMeterEntity, SensorEntity):
+    """One value for one meter."""
+
+    entity_description: GlowSensorDescription
+
+    def __init__(
+        self,
+        entry: GlowConfigEntry,
+        entity: VirtualEntity,
+        pairing: Pairing,
+        usage: Resource,
+        description: GlowSensorDescription,
+    ) -> None:
+        super().__init__(entry, entity, pairing, usage, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> float | datetime | None:
+        summary = self.summary
+        if summary is None:
+            return None
+        return self.entity_description.value(summary, dt_util.utcnow())
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self.entity_description.half_hourly:
+            self.async_on_remove(
+                async_track_time_change(self.hass, self._handle_time, minute=[0, 30], second=1)
+            )
+
+    @callback
+    def _handle_time(self, _now: datetime) -> None:
+        self.async_write_ha_state()
