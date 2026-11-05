@@ -3,8 +3,9 @@
 The domain is ``ha_glow_dcc`` so it can be installed next to the existing
 ``hildebrandglow_dcc`` integration without either one touching the other.
 
-This alpha logs in, finds your meters and shows one device per property.
-Statistics import and sensors arrive in later releases.
+This alpha logs in, finds your meters, shows one device per property and
+imports half-hourly usage and cost as long-term statistics for the Energy
+dashboard (see ``statistics.py``). Sensors arrive in a later release.
 """
 
 from __future__ import annotations
@@ -17,9 +18,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_change
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
 from .const import DOMAIN, SUPPORTED_CLASSIFIERS
+from .statistics import StatisticsImporter
+
+# Poll a few minutes after each half hour, when new readings are most likely.
+POLL_MINUTES = (7, 37)
 
 __all__ = ["DOMAIN"]
 
@@ -30,6 +36,7 @@ class GlowRuntimeData:
 
     client: GlowmarktClient
     virtual_entities: list[VirtualEntity]
+    importer: StatisticsImporter
 
 
 type GlowConfigEntry = ConfigEntry[GlowRuntimeData]
@@ -62,7 +69,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
             translation_domain=DOMAIN, translation_key="cannot_connect"
         ) from err
 
-    entry.runtime_data = GlowRuntimeData(client=client, virtual_entities=entities)
+    importer = StatisticsImporter(hass, entry, client, entities)
+    entry.runtime_data = GlowRuntimeData(
+        client=client, virtual_entities=entities, importer=importer
+    )
 
     device_registry = dr.async_get(hass)
     for entity in entities:
@@ -74,6 +84,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
             model="DCC smart meter data",
             entry_type=dr.DeviceEntryType.SERVICE,
         )
+
+    # First import (and back-fill, on a new install) runs in the background so
+    # Home Assistant start-up isn't held up. It is cancelled on unload.
+    entry.async_create_background_task(hass, importer.async_update(), f"{DOMAIN} first import")
+    entry.async_on_unload(
+        async_track_time_change(hass, importer.async_update, minute=list(POLL_MINUTES), second=0)
+    )
     return True
 
 

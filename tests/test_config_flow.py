@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from unittest.mock import patch
+
+import pytest
 from homeassistant import config_entries
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
@@ -12,6 +16,14 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.ha_glow_dcc.const import DOMAIN
 
 from .helpers import ACCOUNT_ID, BASE, login_ok, mock_account
+
+
+@pytest.fixture(autouse=True)
+def no_setup() -> Iterator[None]:
+    """Don't actually set up the entry (that needs the recorder)."""
+    with patch("custom_components.ha_glow_dcc.async_setup_entry", return_value=True):
+        yield
+
 
 USER_INPUT = {CONF_USERNAME: " user@example.com ", CONF_PASSWORD: "not-a-real-password"}
 
