@@ -16,7 +16,7 @@ from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.ha_glow_dcc.const import DOMAIN
 
-from .helpers import ACCOUNT_ID, BASE, mock_account
+from .helpers import ACCOUNT_ID, BASE, mock_account, no_data
 
 
 async def test_integration_is_found(hass: HomeAssistant) -> None:
@@ -44,8 +44,9 @@ async def test_setup_creates_a_device_per_property(
 ) -> None:
     entry = _entry(hass)
     mock_account(aioclient_mock)
+    no_data(aioclient_mock)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.state is ConfigEntryState.LOADED
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
@@ -61,7 +62,7 @@ async def test_bad_password_starts_reauth(
     entry = _entry(hass)
     mock_account(aioclient_mock, login_status=401, login={"valid": False})
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.state is ConfigEntryState.SETUP_ERROR
     flows = hass.config_entries.flow.async_progress()
     assert [f["context"]["source"] for f in flows] == ["reauth"]
@@ -73,7 +74,7 @@ async def test_glowmarkt_down_retries_later(
     entry = _entry(hass)
     aioclient_mock.post(f"{BASE}/auth", status=503)
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
@@ -84,8 +85,9 @@ async def test_diagnostics_hide_login(
 ) -> None:
     entry = _entry(hass)
     mock_account(aioclient_mock)
+    no_data(aioclient_mock)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     diag = await get_diagnostics_for_config_entry(hass, hass_client, entry)
     text = str(diag)

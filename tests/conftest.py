@@ -17,6 +17,9 @@ def load_fixture(name: str) -> Any:
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Let Home Assistant load integrations from custom_components/."""
+def auto_enable_custom_integrations(recorder_mock: Any, enable_custom_integrations: None) -> None:
+    """Start the recorder (a dependency) and allow integrations from custom_components/.
+
+    ``recorder_mock`` must come before ``hass`` is created, hence first here.
+    """
     return

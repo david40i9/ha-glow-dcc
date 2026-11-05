@@ -45,3 +45,11 @@ def mock_account(
         VE_RESOURCES,
         json=resources if resources is not None else load_fixture("virtualentity_resources.json"),
     )
+
+
+FIRST_TIME = re.compile(rf"^{re.escape(BASE)}/resource/[^/]+/first-time$")
+
+
+def no_data(mocked: AiohttpClientMocker) -> None:
+    """Glowmarkt holds no readings for any resource (so nothing is imported)."""
+    mocked.get(FIRST_TIME, json={"data": {}})

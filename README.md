@@ -5,9 +5,11 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app) and puts
 correct half-hourly electricity and gas usage and cost into the Energy
 dashboard, even when the data reaches Glowmarkt hours late.
 
-> **Status: early alpha.** You can add it from the UI and it finds your meters
-> (one device per property), but it does not create sensors or statistics yet.
-> Those follow in the next releases.
+> **Status: early alpha.** You can add it from the UI. It finds your meters
+> (one device per property) and imports half-hourly usage and cost into
+> long-term statistics for the Energy dashboard, back-filled to the first
+> reading Glowmarkt holds. There are no sensors yet, and cost does not yet
+> include the daily standing charge.
 
 ## Why another Glow integration?
 
@@ -40,6 +42,34 @@ While this repository is private, HACS cannot install it, so copy it by hand:
 
 Your existing Glow integration is not affected. To remove the alpha, delete
 the integration entry, then the `ha_glow_dcc` folder, and restart.
+
+## Statistics it writes
+
+For each property, one statistic per data stream, updated a few minutes after
+every half hour (:07 and :37):
+
+| Statistic | Unit |
+|---|---|
+| Glow electricity import | kWh |
+| Glow electricity import cost | GBP |
+| Glow electricity export (only if your account has an export feed) | kWh |
+| Glow gas | kWh |
+| Glow gas cost | GBP |
+
+Each hour is written when both of its half hours have arrived, at the hour the
+energy was used. The last 3 days are re-read on every poll, so data that turns
+up late is slotted in and the running totals after it are corrected.
+
+To look at them without touching your Energy dashboard: **Developer tools →
+Statistics**, search for "Glow". To use them: **Settings → Dashboards →
+Energy**, add a grid consumption or gas source and pick the Glow statistic;
+for cost, choose "Use an entity tracking the total costs" and pick the
+matching cost statistic.
+
+The first import after setup fetches all history in 10-day chunks, about 20
+seconds per stream for six months of data. If Glowmarkt refuses data for a
+meter (for example an old property whose consent has expired), that meter is
+skipped with one warning in the log.
 
 ## What it will provide
 
