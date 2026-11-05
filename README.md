@@ -5,12 +5,21 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app) and puts
 correct half-hourly electricity and gas usage and cost into the Energy
 dashboard, even when the data reaches Glowmarkt hours late.
 
-> **Status: early alpha.** You can add it from the UI. It finds your meters
-> (one device per property) and imports half-hourly usage and cost into
-> long-term statistics for the Energy dashboard, back-filled to the first
-> reading Glowmarkt holds. You can enter your tariff to add the standing
-> charge and check Glowmarkt's cost. Sensors show today and yesterday, the
-> rates, whether data has stopped arriving and an estimated meter reading.
+> **Status: 0.1.0, the first release.** It works on the author's own
+> account and is covered by tests, but it is young: run it alongside your
+> current Glow integration for a while before you rely on it.
+
+What you get:
+
+- Half-hourly electricity import, electricity export (if your account has an
+  export feed) and gas, as hourly statistics for the Energy dashboard,
+  back-filled to the first reading Glowmarkt holds.
+- Cost in £, including the daily standing charge, from Glowmarkt or from your
+  own tariff, with a daily check that the two agree.
+- Sensors for today and yesterday, the unit rate and standing charge, when
+  data last arrived, and an estimated meter reading.
+- Warnings in **Settings → Repairs** when data stops arriving or Glowmarkt's
+  permission to read your meter is about to run out.
 
 ## Why another Glow integration?
 
@@ -27,22 +36,49 @@ The domain is `ha_glow_dcc`. The popular `hildebrandglow_dcc` integration uses
 a different domain, so you can install both and compare them. Installing this
 one does not change, rename or remove anything from the other.
 
-## Installing the alpha
+## Installing
 
 Needs Home Assistant 2026.9 or later.
 
-While this repository is private, HACS cannot install it, so copy it by hand:
+While this repository is private, the Marketplace (HACS) can't install it, so
+copy it in by hand:
 
-1. Download the repository (Code → Download ZIP) and unzip it.
+1. On GitHub, open **Releases**, pick the newest release and download
+   **Source code (zip)**. Unzip it on your computer.
 2. Copy the `custom_components/ha_glow_dcc` folder into your Home Assistant
-   `config/custom_components/` folder (for example with the Samba share or
-   Studio Code Server add-on).
-3. Restart Home Assistant.
+   `config/custom_components/` folder, for example with the Samba share or
+   Studio Code Server add-on. You should end up with
+   `config/custom_components/ha_glow_dcc/manifest.json`.
+3. Restart Home Assistant (**Settings → System → ⋮ → Restart Home
+   Assistant**).
 4. Go to **Settings → Devices & services → Add integration**, search for
-   **Glow DCC** and enter your Bright email and password.
+   **Glow DCC** and enter the email and password you use for the Bright app.
 
-Your existing Glow integration is not affected. To remove the alpha, delete
-the integration entry, then the `ha_glow_dcc` folder, and restart.
+A device appears for each property on your Bright account. The first import
+runs in the background and fetches all of your history; allow a few minutes
+before looking at the statistics.
+
+**Updating:** replace the `ha_glow_dcc` folder with the one from the newer
+release and restart Home Assistant. Your settings, tariff and meter readings
+are kept.
+
+**Removing:** delete the Glow DCC entry under **Settings → Devices &
+services**, delete the `ha_glow_dcc` folder and restart. The statistics it
+wrote stay in your history. Your other Glow integration is never affected.
+
+## Comparing it with your current integration
+
+Because nothing is shared, you can run both for a few days:
+
+1. Open **Developer tools → Statistics** and search for "Glow". The new
+   statistics are called "Glow electricity import (*property*)" and so on.
+2. Add a **Statistics graph** card to any dashboard (Edit dashboard → Add
+   card → Statistics graph). Choose the Glow statistic, period **Day** and
+   stat type **Change**, then compare each day with your bill, your
+   supplier's app or your current sensors. Overnight use is where the old
+   approach loses data, so check the days after a night of heavy use.
+3. When you are happy, switch the Energy dashboard source (see below). Old
+   history from your previous source stays where it was.
 
 ## Statistics it writes
 
@@ -70,7 +106,7 @@ matching cost statistic.
 The first import after setup fetches all history in 10-day chunks, about 20
 seconds per stream for six months of data. If Glowmarkt refuses data for a
 meter (for example an old property whose consent has expired), that meter is
-skipped with one warning in the log.
+skipped and a warning appears in Repairs.
 
 ## Your tariff and cost
 
@@ -107,11 +143,10 @@ Each property's device has, for each meter:
 | *Meter* standing charge | £ per day |
 | *Meter* latest data | When the newest half hour Glowmarkt holds ended |
 | *Meter* no new data | On when the newest data is more than a day old |
-
 | *Meter* meter reading (estimated) | Electricity only: a reading you enter plus the usage since |
 
-(Export has usage, latest data and meter reading only.) Smart meter data is hours late, so
-"today" starts low and catches up. Use these for cards and automations, not
+(Export has usage, latest data and meter reading only.) Smart meter data is
+hours late, so "today" starts low and catches up. Use these for cards and automations, not
 for the Energy dashboard: use the statistics above there. The unit rate can
 also be used as the Energy dashboard's "entity with the current price".
 
@@ -136,11 +171,32 @@ These appear in **Settings → Repairs** and clear themselves:
   the next 30 days. Renew it in the Bright app.
 - **Cost doesn't match your tariff**: see above.
 
-## What it will provide
+## If something looks wrong
 
-- Electricity import, electricity export (if your account has it) and gas
-- Usage in kWh and cost in GBP, as hourly long-term statistics for the Energy
-  dashboard, back-filled as far as Glowmarkt holds data
+- **Settings → Repairs** shows what the integration has noticed.
+- **Settings → Devices & services → Glow DCC → ⋮ → Download diagnostics**
+  gives a file that is safe to share in an issue: your email, password,
+  meter numbers and IDs are left out.
+- For more detail in the log, add this to `configuration.yaml` and restart:
+
+  ```yaml
+  logger:
+    logs:
+      custom_components.ha_glow_dcc: debug
+  ```
+
+## Known limitations
+
+- Glowmarkt has no meter register reading for DCC meters, so the meter
+  reading is an estimate, and there isn't one for gas (gas meters read in
+  cubic metres).
+- Export cost isn't imported yet, and "agile" tariffs with prices that change
+  every half hour aren't read from Glowmarkt.
+- Glowmarkt applies time-of-use windows on UTC, so during British Summer Time
+  its own two-rate pricing is an hour out. Enter your tariff and choose "your
+  tariff" as the cost source if that matters to you.
+- A property whose data Glowmarkt refuses is retried only when the
+  integration is reloaded or Home Assistant restarts.
 
 ## Development
 
