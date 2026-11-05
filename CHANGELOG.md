@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- A Glowmarkt request that times out or gets a server error is now tried
+  again (after 2 and then 5 seconds) instead of abandoning the whole import
+  until the next poll. On a first install this could stop the history
+  back-fill from ever finishing when Glowmarkt was slow.
+
 ## 0.1.0 (first release)
 
 First release of Glow DCC, a Home Assistant integration for smart meter data

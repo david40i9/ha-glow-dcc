@@ -187,6 +187,27 @@ async def test_server_errors(
         await client.get_last_time(ELEC)
 
 
+async def test_slow_reply_is_retried(
+    client: GlowmarktClient, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """One timeout or server error doesn't fail the request: it is tried again."""
+    aioclient_mock.post(f"{BASE}/auth", json=auth_ok())
+    calls = 0
+
+    async def side_effect(meth: str, req_url: URL, _data: Any) -> AiohttpClientMockResponse:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError
+        if calls == 2:
+            return AiohttpClientMockResponse(meth, req_url, status=502)
+        return AiohttpClientMockResponse(meth, req_url, json=load_fixture("last_time.json"))
+
+    aioclient_mock.get(f"{BASE}/resource/{ELEC}/last-time", side_effect=side_effect)
+    assert await client.get_last_time(ELEC) is not None
+    assert calls == 3
+
+
 @pytest.mark.parametrize("exc", [TimeoutError(), aiohttp.ClientConnectionError()])
 async def test_network_errors(
     client: GlowmarktClient, aioclient_mock: AiohttpClientMocker, exc: Exception
