@@ -23,3 +23,9 @@ def auto_enable_custom_integrations(recorder_mock: Any, enable_custom_integratio
     ``recorder_mock`` must come before ``hass`` is created, hence first here.
     """
     return
+
+
+@pytest.fixture(autouse=True)
+def no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Retry failed Glowmarkt requests at once, so tests stay fast."""
+    monkeypatch.setattr("custom_components.ha_glow_dcc.api.RETRY_DELAYS", (0.0, 0.0))
