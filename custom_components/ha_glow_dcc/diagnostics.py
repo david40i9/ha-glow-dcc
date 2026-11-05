@@ -1,0 +1,37 @@
+"""Diagnostics download, with the login and identifiers removed."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import HomeAssistant
+
+from . import GlowConfigEntry
+
+TO_REDACT = {CONF_USERNAME, CONF_PASSWORD}
+
+
+async def async_get_config_entry_diagnostics(
+    hass: HomeAssistant, entry: GlowConfigEntry
+) -> dict[str, Any]:
+    """Return what the integration found, safe to share in a bug report."""
+    data = entry.runtime_data
+    expires = data.client.token_expires
+    return {
+        "entry": {
+            "version": entry.version,
+            "minor_version": entry.minor_version,
+            "data": async_redact_data(dict(entry.data), TO_REDACT),
+        },
+        "token_expires": expires.isoformat() if expires else None,
+        "properties": [
+            {
+                "resources": [
+                    {"classifier": r.classifier, "unit": r.base_unit} for r in entity.resources
+                ],
+            }
+            for entity in data.virtual_entities
+        ],
+    }

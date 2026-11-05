@@ -1,6 +1,6 @@
 [project]
 name = "ha-glow-dcc"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "Home Assistant integration for DCC smart meter data from the Hildebrand Glowmarkt (Bright) API"
 license = "MIT"
 requires-python = ">=3.13"
