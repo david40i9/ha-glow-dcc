@@ -4,6 +4,9 @@ These are for looking at, not for the Energy dashboard. Smart meter data
 arrives hours late, so "today" is "today so far, as far as Glowmarkt has
 it". The Energy dashboard should use the hourly statistics instead (see
 ``statistics.py``). That is why none of these has a state class.
+
+The estimated meter reading needs a reading from you first: use the
+"Set meter reading" action on it (see ``meter_reading.py``).
 """
 
 from __future__ import annotations
@@ -11,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -20,12 +23,15 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import EntityCategory, UnitOfEnergy
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util
 
 from .api import Resource, VirtualEntity
+from .const import DOMAIN
 from .entity import GlowMeterEntity
+from .meter_reading import READING_METERS, MeterReading
 from .statistics import CURRENCY, PAIRINGS, MeterSummary, Pairing
 from .tariff import periods_from_options
 
@@ -163,6 +169,8 @@ async def async_setup_entry(
             for description in SENSORS
             if cost or not description.needs_cost
         )
+        if pairing.usage.key in READING_METERS:
+            sensors.append(GlowMeterReadingSensor(entry, entity, pairing, usage, METER_READING))
     async_add_entities(sensors)
 
 
@@ -199,3 +207,58 @@ class GlowSensor(GlowMeterEntity, SensorEntity):
     @callback
     def _handle_time(self, _now: datetime) -> None:
         self.async_write_ha_state()
+
+    async def async_set_meter_reading(
+        self, reading: float, taken_at: datetime | None = None, **_: Any
+    ) -> None:
+        """Only the meter reading sensor takes a reading."""
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="not_a_meter_reading_sensor"
+        )
+
+
+METER_READING = GlowSensorDescription(
+    key="meter_reading",
+    translation_key="meter_reading",
+    device_class=SensorDeviceClass.ENERGY,
+    native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+    suggested_display_precision=1,
+    value=lambda s, _now: s.meter_reading,
+)
+
+
+class GlowMeterReadingSensor(GlowSensor):
+    """Estimated meter reading: the reading you entered plus usage since."""
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        reading = self._entry.runtime_data.meter_readings.get(
+            self._ve.ve_id, self._pairing.usage.key
+        )
+        if reading is None:
+            return None
+        return {
+            "reading_entered": reading.reading,
+            "reading_taken_at": reading.taken_at.isoformat(),
+            "estimated": True,
+        }
+
+    async def async_set_meter_reading(
+        self, reading: float, taken_at: datetime | None = None, **_: Any
+    ) -> None:
+        """Save a reading taken from the meter (now, unless a time is given)."""
+        now = dt_util.utcnow()
+        if taken_at is None:
+            taken_at = now
+        elif taken_at.tzinfo is None:
+            taken_at = taken_at.replace(tzinfo=dt_util.get_default_time_zone())
+        taken_at = dt_util.as_utc(taken_at)
+        if taken_at > now + timedelta(minutes=5):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="reading_in_future"
+            )
+        data = self._entry.runtime_data
+        await data.meter_readings.async_set(
+            self._ve.ve_id, self._pairing.usage.key, MeterReading(reading, taken_at)
+        )
+        await data.importer.async_meter_reading_changed(self._ve.ve_id, self._pairing.usage.key)

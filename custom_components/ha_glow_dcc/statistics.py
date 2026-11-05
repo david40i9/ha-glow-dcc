@@ -77,6 +77,7 @@ from .const import (
     CLASSIFIER_GAS_COST,
     DOMAIN,
 )
+from .meter_reading import READING_METERS, MeterReadingStore, estimate
 from .tariff import (
     OPT_COST_SOURCE,
     SOURCE_GLOW,
@@ -171,6 +172,7 @@ class MeterSummary:
     periods: list[TariffPeriod] = field(default_factory=list)  # your tariff
     glow_standing: list[TariffPeriod] = field(default_factory=list)
     glow_tariff: Tariff | None = None
+    meter_reading: float | None = None  # estimated, kWh
 
     def unit_rate(self, now: datetime, tz: tzinfo) -> float | None:
         """Pence per kWh right now: your tariff if entered, else Glowmarkt's."""
@@ -284,6 +286,7 @@ class StatisticsImporter:
         entry: GlowConfigEntry,
         client: GlowmarktClient,
         entities: list[VirtualEntity],
+        meter_readings: MeterReadingStore,
         *,
         chunk_pause: float = 1.0,
     ) -> None:
@@ -291,6 +294,7 @@ class StatisticsImporter:
         self.entry = entry
         self.client = client
         self.entities = entities
+        self.meter_readings = meter_readings
         self.chunk_pause = chunk_pause
         self._lock = asyncio.Lock()
         # Resources whose data Glowmarkt refuses (meter consent lapsed). Skipped
@@ -391,6 +395,7 @@ class StatisticsImporter:
             summary.usage = {}
             if summary.cost is not None:
                 summary.cost = {}
+            await self._update_meter_reading(entity, pairing, usage, summary)
             return
         start = local_midnight(start, tz).astimezone(start.tzinfo)
 
@@ -398,9 +403,10 @@ class StatisticsImporter:
             usage.resource_id, start, end, pause=self.chunk_pause
         )
         usage_hours = complete_hours(readings)
-        await self._write(pairing.usage, usage, entity, usage_hours, start)
+        base = await self._write(pairing.usage, usage, entity, usage_hours, start)
         summary.latest = newest_reading_end(readings) or summary.latest
         summary.usage = daily_totals(usage_hours, tz, since)
+        await self._update_meter_reading(entity, pairing, usage, summary, start, base, usage_hours)
 
         if cost_resource is None or pairing.cost is None:
             return
@@ -457,6 +463,53 @@ class StatisticsImporter:
         ]
         self._glow_standing[cost.resource_id] = (now, periods)
         return periods
+
+    async def async_meter_reading_changed(self, ve_id: str, meter: str) -> None:
+        """A reading was entered: work out the estimate again and tell the sensors."""
+        for entity in self.entities:
+            if entity.ve_id != ve_id:
+                continue
+            for pairing in PAIRINGS:
+                summary = self.summaries.get((ve_id, pairing.usage.key))
+                usage = next(
+                    (r for r in entity.resources if r.classifier == pairing.usage_classifier),
+                    None,
+                )
+                if pairing.usage.key == meter and summary is not None and usage is not None:
+                    await self._update_meter_reading(entity, pairing, usage, summary)
+        async_dispatcher_send(self.hass, signal_updated(self.entry.entry_id))
+
+    async def _update_meter_reading(
+        self,
+        entity: VirtualEntity,
+        pairing: Pairing,
+        usage: Resource,
+        summary: MeterSummary,
+        start: datetime | None = None,
+        base: float | None = None,
+        usage_hours: dict[datetime, float] | None = None,
+    ) -> None:
+        """Estimated meter reading: your reading plus the usage since.
+
+        Uses the hours just fetched where it can (the recorder may not have
+        written them yet), and the stored statistics for anything older.
+        """
+        reading = self.meter_readings.get(entity.ve_id, pairing.usage.key)
+        if reading is None or pairing.usage.key not in READING_METERS:
+            summary.meter_reading = None
+            return
+        sid = statistic_id(pairing.usage, usage.resource_id)
+        hour = reading.hour
+        if start is None or base is None or usage_hours is None:
+            total_now = await self._sum_before(sid, dt_util.utcnow() + HOUR)
+            total_then = await self._sum_before(sid, hour)
+        else:
+            total_now = base + sum(usage_hours.values())
+            if hour >= start:
+                total_then = base + sum(v for h, v in usage_hours.items() if h < hour)
+            else:
+                total_then = await self._sum_before(sid, hour)
+        summary.meter_reading = estimate(reading, total_now, total_then)
 
     async def _glow_current_tariff(self, cost: Resource) -> Tariff | None:
         """The tariff Glowmarkt is applying now (for the unit rate sensor)."""
@@ -620,9 +673,10 @@ class StatisticsImporter:
         entity: VirtualEntity,
         hours: dict[datetime, float],
         start: datetime,
-    ) -> None:
+    ) -> float | None:
+        """Write the hours; returns the running total just before ``start``."""
         if not hours:
-            return
+            return None
         sid = statistic_id(series, resource.resource_id)
         base = await self._sum_before(sid, start)
         rows = build_rows(hours, base)
@@ -630,6 +684,7 @@ class StatisticsImporter:
             self.hass, metadata(series, resource.resource_id, entity.name), rows
         )
         _LOGGER.debug("Wrote %d hours to %s", len(rows), sid)
+        return base
 
     # -------------------------------------------------------- recorder reads
 

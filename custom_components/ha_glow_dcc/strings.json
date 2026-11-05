@@ -35,6 +35,12 @@
     },
     "cannot_connect": {
       "message": "Could not reach Glowmarkt; Home Assistant will retry."
+    },
+    "not_a_meter_reading_sensor": {
+      "message": "Choose a \"meter reading (estimated)\" sensor."
+    },
+    "reading_in_future": {
+      "message": "The time the reading was taken can't be in the future."
     }
   },
   "options": {
@@ -122,11 +128,30 @@
       },
       "latest_data": {
         "name": "{meter} latest data"
+      },
+      "meter_reading": {
+        "name": "{meter} meter reading (estimated)"
       }
     },
     "binary_sensor": {
       "stale_data": {
         "name": "{meter} no new data"
+      }
+    }
+  },
+  "services": {
+    "set_meter_reading": {
+      "name": "Set meter reading",
+      "description": "Enter a reading from your meter. The estimated meter reading sensor then adds the usage Glowmarkt reports after it.",
+      "fields": {
+        "reading": {
+          "name": "Reading",
+          "description": "The number on the meter, in kWh."
+        },
+        "taken_at": {
+          "name": "Taken at",
+          "description": "When you read the meter. Leave empty for now. Matched to the nearest hour."
+        }
       }
     }
   }
