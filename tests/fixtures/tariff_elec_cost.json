@@ -1,0 +1,54 @@
+{
+ "status": "OK",
+ "name": "electricity cost",
+ "resourceId": "00000000-0000-4000-8000-000000000002",
+ "data": [
+  {
+   "from": "2026-10-20 00:00:00",
+   "commodity": "ELEC",
+   "utility": "HILD",
+   "type": "flatrate",
+   "structure": [
+    {
+     "planDetail": [
+      {
+       "standing": 51.05
+      },
+      {
+       "tier": 1,
+       "rate": 6.66
+      }
+     ],
+     "source": "DCC",
+     "weekName": "1"
+    }
+   ],
+   "currentRates": {
+    "standingCharge": 51.05,
+    "rate": 6.66
+   },
+   "plan": [
+    {
+     "planDetail": [
+      {
+       "standing": 51.05
+      },
+      {
+       "tier": 1,
+       "rate": 6.66
+      }
+     ],
+     "note": "This is a legacy structure and is due to be deprecated after transition.",
+     "source": "DCC",
+     "weekName": "1"
+    }
+   ],
+   "cid": "PWER",
+   "name": "DCC Sourced",
+   "source": {
+    "value": "d"
+   }
+  }
+ ],
+ "classifier": "electricity.consumption.cost"
+}

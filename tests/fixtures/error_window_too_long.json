@@ -1,0 +1,9 @@
+{
+ "valid": false,
+ "error": "ERROR, query limit exceeded 10 days for a 30minute aggregation",
+ "incorrectElements": [
+  "period",
+  "from",
+  "to"
+ ]
+}

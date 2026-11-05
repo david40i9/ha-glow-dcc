@@ -1,0 +1,76 @@
+{
+ "clone": false,
+ "active": true,
+ "resources": [
+  {
+   "active": true,
+   "name": "gas consumption",
+   "description": "gas consumption DCC SM profile reads",
+   "label": "gas consumption DCC SM profile reads",
+   "dataSourceResourceTypeInfo": {
+    "unit": "kWh",
+    "type": "GAS"
+   },
+   "dataSourceType": "AMRAPI",
+   "classifier": "gas.consumption",
+   "baseUnit": "kWh",
+   "resourceId": "00000000-0000-4000-8000-000000000008",
+   "updatedAt": "2026-05-14T20:02:39.244Z",
+   "createdAt": "2026-05-14T20:02:39.152Z"
+  },
+  {
+   "active": true,
+   "name": "gas cost",
+   "description": "gas cost DCC SM profile reads",
+   "label": "gas cost DCC SM profile reads",
+   "dataSourceResourceTypeInfo": {
+    "unit": "pence",
+    "type": "GAS"
+   },
+   "dataSourceType": "AMRAPI",
+   "classifier": "gas.consumption.cost",
+   "baseUnit": "pence",
+   "resourceId": "00000000-0000-4000-8000-000000000006",
+   "updatedAt": "2026-05-14T20:02:39.245Z",
+   "createdAt": "2026-05-14T20:02:39.168Z"
+  },
+  {
+   "active": true,
+   "name": "electricity cost",
+   "description": "electicity cost DCC SM profile reads",
+   "label": "electicity cost DCC SM profile reads",
+   "dataSourceResourceTypeInfo": {
+    "unit": "pence",
+    "type": "ELEC"
+   },
+   "dataSourceType": "AMRAPI",
+   "classifier": "electricity.consumption.cost",
+   "baseUnit": "pence",
+   "resourceId": "00000000-0000-4000-8000-000000000002",
+   "updatedAt": "2026-05-14T20:02:44.234Z",
+   "createdAt": "2026-05-14T20:02:44.056Z"
+  },
+  {
+   "active": true,
+   "name": "electricity consumption",
+   "description": "electicity consumption DCC SM profile reads",
+   "label": "electicity consumption DCC SM profile reads",
+   "dataSourceResourceTypeInfo": {
+    "unit": "kWh",
+    "type": "ELEC"
+   },
+   "dataSourceType": "AMRAPI",
+   "classifier": "electricity.consumption",
+   "baseUnit": "kWh",
+   "resourceId": "00000000-0000-4000-8000-000000000004",
+   "updatedAt": "2026-05-14T20:02:44.232Z",
+   "createdAt": "2026-05-14T20:02:43.974Z"
+  }
+ ],
+ "name": "DCC Sourced",
+ "timestamp": "2026-05-14T19:52:22.420Z",
+ "veId": "00000000-0000-4000-8000-0000000000d9",
+ "updatedAt": "2026-05-14T20:02:44.303Z",
+ "createdAt": "2026-05-14T19:52:22.420Z",
+ "veChildren": []
+}
