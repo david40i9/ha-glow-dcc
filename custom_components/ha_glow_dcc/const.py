@@ -1,0 +1,43 @@
+"""Constants for the Glow DCC integration."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Final
+
+DOMAIN: Final = "ha_glow_dcc"
+
+API_BASE_URL: Final = "https://api.glowmarkt.com/api/v0-1"
+
+# The public application ID for the Bright app, published in Glowmarkt's
+# "Data retrieval for individual users" guide (v1.8, April 2026). It is not a
+# secret: it identifies the app, not the user.
+BRIGHT_APPLICATION_ID: Final = "b0f1b774-a586-4f72-9edd-27ead8aa7a8d"
+
+# Resource classifiers we understand. Cost resources report pence.
+CLASSIFIER_ELEC_IMPORT: Final = "electricity.consumption"
+CLASSIFIER_ELEC_IMPORT_COST: Final = "electricity.consumption.cost"
+CLASSIFIER_ELEC_EXPORT: Final = "electricity.export"
+CLASSIFIER_GAS: Final = "gas.consumption"
+CLASSIFIER_GAS_COST: Final = "gas.consumption.cost"
+
+SUPPORTED_CLASSIFIERS: Final = frozenset(
+    {
+        CLASSIFIER_ELEC_IMPORT,
+        CLASSIFIER_ELEC_IMPORT_COST,
+        CLASSIFIER_ELEC_EXPORT,
+        CLASSIFIER_GAS,
+        CLASSIFIER_GAS_COST,
+    }
+)
+
+# Largest window per request for each aggregation period (guide, page 11).
+# Asking for more than this returns HTTP 400.
+MAX_WINDOW: Final[dict[str, timedelta]] = {
+    "PT30M": timedelta(days=10),
+    "PT1H": timedelta(days=31),
+    "P1D": timedelta(days=31),
+    "P1W": timedelta(weeks=6),
+    "P1M": timedelta(days=366),
+    "P1Y": timedelta(days=366),
+}
