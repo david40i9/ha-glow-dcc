@@ -1,0 +1,276 @@
+"""Tests for the statistics import: hourly buckets, running totals, late data."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.recorder.statistics import (
+    statistics_during_period,
+    valid_statistic_id,
+)
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.recorder.common import (
+    async_wait_recording_done,
+)
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.ha_glow_dcc.api import Reading
+from custom_components.ha_glow_dcc.const import DOMAIN
+from custom_components.ha_glow_dcc.statistics import (
+    PAIRINGS,
+    build_rows,
+    complete_hours,
+    floor_half_hour,
+    statistic_id,
+)
+
+from .conftest import load_fixture
+from .helpers import ACCOUNT_ID, BASE, FIRST_TIME, mock_account
+
+ELEC = "00000000-0000-4000-8000-000000000004"
+ELEC_COST = "00000000-0000-4000-8000-000000000002"
+ELEC_SID = statistic_id(PAIRINGS[0].usage, ELEC)
+COST_SID = statistic_id(PAIRINGS[0].cost, ELEC_COST)  # type: ignore[arg-type]
+NOW = datetime(2026, 11, 5, 10, 20, tzinfo=UTC)
+START = datetime(2026, 11, 3, 10, tzinfo=UTC)
+
+
+def _readings(name: str) -> list[Reading]:
+    return [
+        Reading(datetime.fromtimestamp(ts, UTC), None if v is None else float(v))
+        for ts, v in load_fixture(name)["data"]
+    ]
+
+
+# ------------------------------------------------------------- pure helpers
+
+
+def test_statistic_ids_are_valid() -> None:
+    assert ELEC_SID == "ha_glow_dcc:electricity_import_00000000_0000_4000_8000_000000000004"
+    for pairing in PAIRINGS:
+        assert valid_statistic_id(statistic_id(pairing.usage, ELEC))
+        if pairing.cost:
+            assert valid_statistic_id(statistic_id(pairing.cost, ELEC))
+
+
+def test_floor_half_hour() -> None:
+    assert floor_half_hour(datetime(2026, 1, 1, 9, 59, 59, tzinfo=UTC)) == datetime(
+        2026, 1, 1, 9, 30, tzinfo=UTC
+    )
+    assert floor_half_hour(datetime(2026, 1, 1, 9, 7, tzinfo=UTC)) == datetime(
+        2026, 1, 1, 9, 0, tzinfo=UTC
+    )
+
+
+def test_complete_hours_skip_late_half_hours() -> None:
+    readings = _readings("readings_elec_pt30m.json")
+    hours = complete_hours(readings)
+    # Every hour kept has both halves; any hour with a null half is left out.
+    by_start = {r.start: r.value for r in readings}
+    for hour, value in hours.items():
+        first, second = by_start[hour], by_start[hour + timedelta(minutes=30)]
+        assert first is not None
+        assert second is not None
+        assert value == pytest.approx(first + second)
+    missing = {r.start.replace(minute=0) for r in readings if r.value is None}
+    assert missing
+    assert not missing & set(hours)
+    # The night-time charging run is there.
+    assert hours[datetime(2026, 11, 3, 23, tzinfo=UTC)] == pytest.approx(7.589 + 4.844)
+
+
+def test_complete_hours_across_clock_change() -> None:
+    """25 Oct 2026, 22:00 to 04:00 UTC: six full hours, the 04:00 half is held back."""
+    hours = complete_hours(_readings("readings_elec_clock_change.json"))
+    assert sorted(hours) == [
+        datetime(2026, 10, 24, 22, tzinfo=UTC) + timedelta(hours=i) for i in range(6)
+    ]
+
+
+def test_build_rows_running_total() -> None:
+    hours = {
+        datetime(2026, 1, 1, 1, tzinfo=UTC): 2.0,
+        datetime(2026, 1, 1, 0, tzinfo=UTC): 1.0,
+        datetime(2026, 1, 1, 3, tzinfo=UTC): 4.0,
+    }
+    rows = build_rows(hours, base_sum=10.0)
+    assert [r["sum"] for r in rows] == [11.0, 13.0, 17.0]
+    assert [r["state"] for r in rows] == [1.0, 2.0, 4.0]
+
+
+# ------------------------------------------------------- end-to-end import
+
+
+def _mock_glow(
+    mocked: AiohttpClientMocker,
+    elec: Any,
+    cost: Any,
+    first: datetime = START,
+) -> None:
+    one_property = load_fixture("virtualentity.json")[:1]
+    mock_account(mocked, entities=one_property)
+    mocked.get(
+        f"{BASE}/resource/{ELEC}/first-time", json={"data": {"firstTs": int(first.timestamp())}}
+    )
+    mocked.get(FIRST_TIME, json={"data": {}})  # gas: no data
+    mocked.get(re.compile(rf"/resource/{ELEC}/readings"), json=elec)
+    mocked.get(re.compile(rf"/resource/{ELEC_COST}/readings"), json=cost)
+
+
+async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ACCOUNT_ID,
+        data={CONF_USERNAME: "user@example.com", CONF_PASSWORD: "not-a-real-password"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    # The first import runs as a background task.
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+    return entry
+
+
+async def _stats(hass: HomeAssistant, sid: str) -> list[dict[str, Any]]:
+    result = await hass.async_add_executor_job(
+        statistics_during_period,
+        hass,
+        datetime(2026, 1, 1, tzinfo=UTC),
+        None,
+        {sid},
+        "hour",
+        None,
+        {"state", "sum"},
+    )
+    return [dict(row) for row in result.get(sid, [])]
+
+
+async def test_first_import_backfills_hourly_usage_and_cost(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOW)
+    elec = load_fixture("readings_elec_pt30m.json")
+    cost = load_fixture("readings_elec_cost_pt30m.json")
+    _mock_glow(aioclient_mock, elec, cost)
+    await _setup(hass)
+
+    usage_rows = await _stats(hass, ELEC_SID)
+    expected = complete_hours(_readings("readings_elec_pt30m.json"))
+    assert len(usage_rows) == len(expected)
+    assert usage_rows[-1]["sum"] == pytest.approx(sum(expected.values()))
+    assert usage_rows[0]["start"] == START.timestamp()
+
+    cost_rows = await _stats(hass, COST_SID)
+    # Cost is only written for hours whose usage has arrived (cost reports 0 otherwise).
+    assert [r["start"] for r in cost_rows] == [r["start"] for r in usage_rows]
+    expected_cost = complete_hours(_readings("readings_elec_cost_pt30m.json"), scale=0.01)
+    assert cost_rows[-1]["sum"] == pytest.approx(sum(expected_cost[h] for h in expected))
+    # Pounds, not pence: a few pounds over two days, not hundreds.
+    assert 0 < cost_rows[-1]["sum"] < 20
+
+
+def _half_hours(start: datetime, values: list[float | None]) -> dict[str, Any]:
+    return {
+        "data": [
+            [int((start + timedelta(minutes=30 * i)).timestamp()), v] for i, v in enumerate(values)
+        ]
+    }
+
+
+async def test_late_hour_fills_in_and_totals_are_corrected(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    """Data for 11:00 arrives a poll later than 12:00: the totals after it are fixed."""
+    freezer.move_to(datetime(2026, 11, 3, 13, 10, tzinfo=UTC))
+    first = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    gap = _half_hours(first, [1, 1, None, None, 3, 3])
+    _mock_glow(aioclient_mock, gap, _half_hours(first, [10] * 6), first=first)
+    entry = await _setup(hass)
+
+    rows = await _stats(hass, ELEC_SID)
+    assert [(r["state"], r["sum"]) for r in rows] == [(2, 2), (6, 8)]
+
+    aioclient_mock.clear_requests()
+    filled = _half_hours(first, [1, 1, 2, 2, 3, 3])
+    _mock_glow(aioclient_mock, filled, _half_hours(first, [10] * 6), first=first)
+    await entry.runtime_data.importer.async_update()
+    await async_wait_recording_done(hass)
+
+    rows = await _stats(hass, ELEC_SID)
+    assert [(r["state"], r["sum"]) for r in rows] == [(2, 2), (4, 6), (6, 12)]
+    cost = await _stats(hass, COST_SID)
+    assert [r["sum"] for r in cost] == pytest.approx([0.2, 0.4, 0.6])
+
+
+async def test_lapsed_consent_is_skipped_not_retried(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOW)
+    one_property = load_fixture("virtualentity.json")[:1]
+    mock_account(aioclient_mock, entities=one_property)
+    aioclient_mock.get(FIRST_TIME, status=401)
+    entry = await _setup(hass)
+
+    importer = entry.runtime_data.importer
+    assert ELEC in importer.refused
+    calls_before = len(aioclient_mock.mock_calls)
+    await importer.async_update()
+    # Nothing is asked of the refused resources a second time.
+    new_paths = [str(url) for _m, url, _d, _h in aioclient_mock.mock_calls[calls_before:]]
+    assert not [p for p in new_paths if ELEC in p]
+
+
+async def test_glowmarkt_down_keeps_going(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOW)
+    one_property = load_fixture("virtualentity.json")[:1]
+    mock_account(aioclient_mock, entities=one_property)
+    aioclient_mock.get(FIRST_TIME, status=503)
+    entry = await _setup(hass)
+    assert entry.runtime_data.importer.last_success is None
+    assert await _stats(hass, ELEC_SID) == []
+
+
+async def test_wrong_password_during_import_starts_reauth(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOW)
+    _mock_glow(aioclient_mock, {"data": []}, {"data": []})
+    entry = await _setup(hass)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{BASE}/auth", status=401, json={"valid": False})
+    aioclient_mock.get(re.compile(r"/resource/"), status=401)
+    await entry.runtime_data.importer.async_update()
+    await hass.async_block_till_done()
+    flows = hass.config_entries.flow.async_progress()
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+
+
+async def test_stale_meter_is_not_refetched_every_poll(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    """When the meter stops sending data, polls ask for the newest time only."""
+    freezer.move_to(datetime(2026, 11, 3, 13, 10, tzinfo=UTC))
+    first = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    _mock_glow(
+        aioclient_mock, _half_hours(first, [1] * 6), _half_hours(first, [10] * 6), first=first
+    )
+    entry = await _setup(hass)
+
+    freezer.move_to(datetime(2026, 11, 20, 13, 10, tzinfo=UTC))
+    aioclient_mock.clear_requests()
+    last_ts = int(datetime(2026, 11, 3, 12, 30, tzinfo=UTC).timestamp())
+    aioclient_mock.get(f"{BASE}/resource/{ELEC}/last-time", json={"data": {"lastTs": last_ts}})
+    aioclient_mock.get(FIRST_TIME, json={"data": {}})  # gas: still no data
+    await entry.runtime_data.importer.async_update()
+    paths = [url.path for _m, url, _d, _h in aioclient_mock.mock_calls]
+    assert any(p.endswith("/last-time") for p in paths)
+    assert not any(p.endswith("/readings") for p in paths)
