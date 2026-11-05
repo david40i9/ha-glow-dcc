@@ -6,7 +6,7 @@ import asyncio
 import itertools
 import re
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -397,3 +397,18 @@ async def test_consents_leave_out_meter_numbers(
     assert consents[1].verified is True
     assert consents[1].valid_until == datetime(2027, 11, 14, 23, 59, 59, tzinfo=UTC)
     assert not any("mpxn" in repr(c) or "MPXN" in repr(c) for c in consents)
+
+
+async def test_standing_charge_history(
+    client: GlowmarktClient, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.post(f"{BASE}/auth", json=auth_ok())
+    aioclient_mock.get(
+        f"{BASE}/resource/{ELEC_COST}/tariff-list", json=load_fixture("tariff_list_elec_cost.json")
+    )
+    history = await client.get_standing_charge_history(ELEC_COST)
+    assert history == [
+        (date(2026, 7, 1), 56.76),
+        (date(2026, 10, 12), 54.05),
+        (date(2026, 10, 20), 51.05),
+    ]

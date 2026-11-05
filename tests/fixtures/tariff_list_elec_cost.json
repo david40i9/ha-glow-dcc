@@ -1,0 +1,78 @@
+{
+ "valid": true,
+ "status": "OK",
+ "resourceId": "00000000-0000-4000-8000-000000000002",
+ "classifier": "electricity.consumption.cost",
+ "data": [
+  {
+   "plan": [
+    {
+     "planDetail": [
+      {
+       "standing": 56.76
+      },
+      {
+       "tier": 1,
+       "rate": 0.01
+      },
+      {
+       "time": "00:00-06:00",
+       "tier": 2,
+       "tourate": 6.99
+      },
+      {
+       "tier": 3,
+       "time": "06:00-23:00",
+       "tourate": 28.62
+      },
+      {
+       "tourate": 6.99,
+       "time": "23:00-00:00",
+       "tier": 4
+      }
+     ]
+    }
+   ],
+   "effectiveDate": "2026-07-01 00:00:00",
+   "displayName": "Customer"
+  },
+  {
+   "plan": [
+    {
+     "planDetail": [
+      {
+       "standing": 54.05
+      },
+      {
+       "tier": 1,
+       "rate": 6.66
+      }
+     ],
+     "source": "DCC",
+     "weekName": "1"
+    }
+   ],
+   "effectiveDate": "2026-10-12 00:00:00",
+   "displayName": "fromDCC"
+  },
+  {
+   "plan": [
+    {
+     "source": "DCC",
+     "weekName": "1",
+     "planDetail": [
+      {
+       "standing": 51.05
+      },
+      {
+       "tier": 1,
+       "rate": 6.66
+      }
+     ]
+    }
+   ],
+   "effectiveDate": "2026-10-20 00:00:00",
+   "displayName": "fromDCC"
+  }
+ ]
+}

@@ -21,8 +21,10 @@ How it works, each poll:
    whole window means an hour that arrives late slots in and every total after
    it is corrected.
 
-Cost: Glowmarkt's half-hourly cost is used by default. If you have entered
-your tariff (see ``tariff.py``), each local day's standing charge is added,
+Cost: Glowmarkt's half-hourly cost is used by default, plus one standing
+charge per local day (Glowmarkt leaves it out of half-hourly cost), taken
+from Glowmarkt's tariff history. If you have entered your tariff (see
+``tariff.py``), its standing charge is used instead,
 Glowmarkt's cost is checked against your tariff every day (a Repairs warning
 if they disagree), and a meter can be switched to be priced from your tariff.
 Windows start at local midnight so a whole day's cost is always rewritten
@@ -35,7 +37,7 @@ import asyncio
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
 from homeassistant.components.recorder.models import (
@@ -57,8 +59,10 @@ from homeassistant.util import dt as dt_util
 from .api import (
     GlowmarktAuthError,
     GlowmarktClient,
+    GlowmarktConnectionError,
     GlowmarktConsentError,
     GlowmarktError,
+    GlowmarktRequestError,
     Reading,
     Resource,
     VirtualEntity,
@@ -76,6 +80,7 @@ from .tariff import (
     SOURCE_GLOW,
     SOURCE_TARIFF,
     DayCheck,
+    TariffPeriod,
     add_standing_charges,
     compare_days,
     local_midnight,
@@ -91,6 +96,7 @@ _LOGGER = logging.getLogger(__name__)
 HOUR = timedelta(hours=1)
 HALF_HOUR = timedelta(minutes=30)
 REREAD = timedelta(days=3)
+GLOW_TARIFF_REFRESH = timedelta(hours=6)
 CURRENCY = "GBP"
 
 
@@ -219,6 +225,9 @@ class StatisticsImporter:
         self.last_success: datetime | None = None
         # Latest daily cost comparison per meter (for diagnostics).
         self.cost_checks: dict[str, list[DayCheck]] = {}
+        # Glowmarkt's standing charge history per cost resource, refreshed
+        # every few hours: (fetched at, periods).
+        self._glow_standing: dict[str, tuple[datetime, list[TariffPeriod]]] = {}
 
     def cost_statistic_ids(self) -> list[str]:
         """Every cost statistic this account can write (for a rebuild)."""
@@ -319,11 +328,36 @@ class StatisticsImporter:
         source = self.entry.options.get(OPT_COST_SOURCE, {}).get(pairing.usage.key, SOURCE_GLOW)
         use_mine = bool(periods) and (source == SOURCE_TARIFF or cost is None)
         unit_cost = mine if use_mine else glow_hours
-        total = add_standing_charges(unit_cost, periods, tz) if periods else unit_cost
+        # The standing charge comes from your tariff if you have entered one,
+        # otherwise from Glowmarkt's own tariff history.
+        standing = periods or (await self._glow_standing_periods(cost) if cost else [])
+        total = add_standing_charges(unit_cost, standing, tz) if standing else unit_cost
         await self._write(pairing.cost, cost_resource, entity, total, start)
 
         if cost is not None and periods:
             self._check_cost(entity, pairing, glow_hours, mine, usage_hours, tz, source)
+
+    async def _glow_standing_periods(self, cost: Resource) -> list[TariffPeriod]:
+        """Glowmarkt's standing charges as tariff periods (standing charge only).
+
+        The earliest one is also used for days before it, because Glowmarkt
+        keeps no tariff history from before the account was registered.
+        """
+        cached = self._glow_standing.get(cost.resource_id)
+        now = dt_util.utcnow()
+        if cached and now - cached[0] < GLOW_TARIFF_REFRESH:
+            return cached[1]
+        try:
+            history = await self.client.get_standing_charge_history(cost.resource_id)
+        except (GlowmarktConnectionError, GlowmarktRequestError) as err:
+            _LOGGER.debug("Could not read Glowmarkt's tariff history: %s", err)
+            return cached[1] if cached else []
+        periods = [
+            TariffPeriod(start=date.min if i == 0 else day, standing_charge=pence, unit_rate=0.0)
+            for i, (day, pence) in enumerate(history)
+        ]
+        self._glow_standing[cost.resource_id] = (now, periods)
+        return periods
 
     def _check_cost(
         self,

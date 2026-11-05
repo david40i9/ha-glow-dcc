@@ -112,6 +112,7 @@ def _mock_glow(
     elec: Any,
     cost: Any,
     first: datetime = START,
+    tariff_list: Any = None,
 ) -> None:
     one_property = load_fixture("virtualentity.json")[:1]
     mock_account(mocked, entities=one_property)
@@ -121,6 +122,10 @@ def _mock_glow(
     mocked.get(FIRST_TIME, json={"data": {}})  # gas: no data
     mocked.get(re.compile(rf"/resource/{ELEC}/readings"), json=elec)
     mocked.get(re.compile(rf"/resource/{ELEC_COST}/readings"), json=cost)
+    mocked.get(
+        f"{BASE}/resource/{ELEC_COST}/tariff-list",
+        json=tariff_list if tariff_list is not None else {"data": []},
+    )
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -371,3 +376,28 @@ async def test_changing_the_tariff_rebuilds_cost_history(
     assert cost[-1]["sum"] == pytest.approx(TARIFF_DAY_GBP + 0.50)
     usage = await _stats(hass, ELEC_SID)
     assert usage[-1]["sum"] == pytest.approx(48.0)
+
+
+async def test_standing_charge_from_glow_when_no_tariff_entered(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    """Glowmarkt's tariff history: 54.05p from 12 Oct 2026, 51.05p from 20 Oct."""
+    await hass.config.async_set_time_zone("Europe/London")
+    freezer.move_to(datetime(2026, 10, 21, 10, 10, tzinfo=UTC))
+    first = datetime(2026, 10, 19, tzinfo=UTC)  # BST: local midnight is 23:00 UTC
+    _mock_glow(
+        aioclient_mock,
+        _half_hours(first, [1.0] * 96),
+        _half_hours(first, [6.66] * 96),
+        first=first,
+        tariff_list=load_fixture("tariff_list_elec_cost.json"),
+    )
+    await _setup(hass)
+    cost = await _stats(hass, COST_SID)
+    by_start = {datetime.fromtimestamp(r["start"], UTC): r["state"] for r in cost}
+    # 19 Oct (54.05p) is charged in its first hour with data, 00:00 UTC;
+    # 20 Oct (51.05p) at local midnight, 23:00 UTC on the 19th.
+    assert by_start[first] == pytest.approx(2 * 0.0666 + 0.5405)
+    assert by_start[datetime(2026, 10, 19, 23, tzinfo=UTC)] == pytest.approx(2 * 0.0666 + 0.5105)
+    # The last hour, 23:00 UTC on the 20th, is already 21 Oct locally: a third charge.
+    assert cost[-1]["sum"] == pytest.approx(96 * 0.0666 + 0.5405 + 2 * 0.5105)

@@ -85,7 +85,9 @@ Configure** you can:
 - **Choose where cost comes from** for each meter: Glowmarkt's cost (the
   default) or your tariff.
 
-With a tariff entered, the standing charge is added once per day (in the hour
+Without a tariff entered, the daily standing charge is taken from
+Glowmarkt's own tariff history (its earliest entry is also used for days
+before it). With a tariff entered, your standing charge is added once per day (in the hour
 starting at local midnight), and every complete day Glowmarkt's cost is
 compared with your usage × your tariff. If they differ by more than 5% (or
 10p), a warning appears in **Settings → Repairs**. Saving a change rebuilds the
