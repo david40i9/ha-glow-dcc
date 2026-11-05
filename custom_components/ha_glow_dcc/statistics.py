@@ -21,8 +21,12 @@ How it works, each poll:
    whole window means an hour that arrives late slots in and every total after
    it is corrected.
 
-Standing charges are not in Glowmarkt's half-hourly cost; they are added in a
-later release.
+Cost: Glowmarkt's half-hourly cost is used by default. If you have entered
+your tariff (see ``tariff.py``), each local day's standing charge is added,
+Glowmarkt's cost is checked against your tariff every day (a Repairs warning
+if they disagree), and a meter can be switched to be priced from your tariff.
+Windows start at local midnight so a whole day's cost is always rewritten
+together.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ import asyncio
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING
 
 from homeassistant.components.recorder.models import (
@@ -46,6 +50,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
@@ -65,6 +70,17 @@ from .const import (
     CLASSIFIER_GAS,
     CLASSIFIER_GAS_COST,
     DOMAIN,
+)
+from .tariff import (
+    OPT_COST_SOURCE,
+    SOURCE_GLOW,
+    SOURCE_TARIFF,
+    DayCheck,
+    add_standing_charges,
+    compare_days,
+    local_midnight,
+    periods_from_options,
+    tariff_cost_hours,
 )
 
 if TYPE_CHECKING:
@@ -201,6 +217,21 @@ class StatisticsImporter:
         # until the integration is reloaded, to avoid a login attempt every poll.
         self.refused: set[str] = set()
         self.last_success: datetime | None = None
+        # Latest daily cost comparison per meter (for diagnostics).
+        self.cost_checks: dict[str, list[DayCheck]] = {}
+
+    def cost_statistic_ids(self) -> list[str]:
+        """Every cost statistic this account can write (for a rebuild)."""
+        ids = []
+        for entity in self.entities:
+            by_classifier = {r.classifier: r for r in entity.resources}
+            for pairing in PAIRINGS:
+                usage = by_classifier.get(pairing.usage_classifier)
+                if usage is None or pairing.cost is None:
+                    continue
+                cost = by_classifier.get(pairing.cost_classifier or "")
+                ids.append(statistic_id(pairing.cost, (cost or usage).resource_id))
+        return ids
 
     async def async_update(self, _now: datetime | None = None) -> None:
         """Run one import pass. Overlapping calls are skipped."""
@@ -248,14 +279,19 @@ class StatisticsImporter:
         cost: Resource | None,
         end: datetime,
     ) -> None:
-        usage_sid = statistic_id(pairing.usage, usage.resource_id)
-        sids = [usage_sid]
-        if cost is not None and pairing.cost is not None:
-            sids.append(statistic_id(pairing.cost, cost.resource_id))
+        tz = dt_util.get_default_time_zone()
+        periods = periods_from_options(self.entry.options, pairing.usage.key)
+        # The cost statistic is keyed on Glowmarkt's cost resource, or on the
+        # usage resource when there is none and your tariff prices it.
+        cost_resource = cost or (usage if periods else None)
+        sids = [statistic_id(pairing.usage, usage.resource_id)]
+        if cost_resource is not None and pairing.cost is not None:
+            sids.append(statistic_id(pairing.cost, cost_resource.resource_id))
 
         start = await self._window_start(sids, usage, end)
         if start is None or start >= end:
             return
+        start = local_midnight(start, tz).astimezone(start.tzinfo)
 
         readings = await self.client.get_readings_chunked(
             usage.resource_id, start, end, pause=self.chunk_pause
@@ -263,17 +299,69 @@ class StatisticsImporter:
         usage_hours = complete_hours(readings)
         await self._write(pairing.usage, usage, entity, usage_hours, start)
 
-        if cost is not None and pairing.cost is not None:
+        if cost_resource is None or pairing.cost is None:
+            return
+
+        glow_hours: dict[datetime, float] = {}
+        if cost is not None:
             cost_readings = await self.client.get_readings_chunked(
                 cost.resource_id, start, end, pause=self.chunk_pause
             )
-            # Pence to pounds; keep only hours whose usage has arrived.
-            cost_hours = {
+            # Pence to pounds; keep only hours whose usage has arrived, because
+            # Glowmarkt reports a missing cost as 0.
+            glow_hours = {
                 hour: value
                 for hour, value in complete_hours(cost_readings, scale=0.01).items()
                 if hour in usage_hours
             }
-            await self._write(pairing.cost, cost, entity, cost_hours, start)
+        mine = tariff_cost_hours(readings, usage_hours, periods, tz) if periods else {}
+
+        source = self.entry.options.get(OPT_COST_SOURCE, {}).get(pairing.usage.key, SOURCE_GLOW)
+        use_mine = bool(periods) and (source == SOURCE_TARIFF or cost is None)
+        unit_cost = mine if use_mine else glow_hours
+        total = add_standing_charges(unit_cost, periods, tz) if periods else unit_cost
+        await self._write(pairing.cost, cost_resource, entity, total, start)
+
+        if cost is not None and periods:
+            self._check_cost(entity, pairing, glow_hours, mine, usage_hours, tz, source)
+
+    def _check_cost(
+        self,
+        entity: VirtualEntity,
+        pairing: Pairing,
+        glow_hours: dict[datetime, float],
+        mine: dict[datetime, float],
+        usage_hours: dict[datetime, float],
+        tz: tzinfo,
+        source: str,
+    ) -> None:
+        """Compare Glowmarkt's cost with your tariff and raise or clear a warning."""
+        checks = compare_days(glow_hours, mine, usage_hours, tz)
+        if not checks:
+            return
+        self.cost_checks[pairing.usage.key] = checks
+        issue_id = f"cost_mismatch_{self.entry.entry_id}_{pairing.usage.key}"
+        bad = [check for check in checks if check.disagrees]
+        if not bad or source == SOURCE_TARIFF:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        worst = max(bad, key=lambda check: abs(check.glow_gbp - check.tariff_gbp))
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="cost_mismatch",
+            translation_placeholders={
+                "meter": pairing.usage.label,
+                "property": entity.name or "your property",
+                "day": f"{worst.day.day} {worst.day:%b %Y}",
+                "glow": f"£{worst.glow_gbp:.2f}",
+                "tariff": f"£{worst.tariff_gbp:.2f}",
+                "days": str(len(bad)),
+            },
+        )
 
     async def _window_start(
         self, sids: list[str], usage: Resource, end: datetime

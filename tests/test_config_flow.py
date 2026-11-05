@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -147,3 +148,107 @@ async def test_reauth_different_account_refused(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_account"
     assert entry.data[CONF_PASSWORD] == "old-password"
+
+
+# ------------------------------------------------------------ options flow
+
+
+def _loaded_entry(hass: HomeAssistant, options: dict[str, Any] | None = None) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ACCOUNT_ID,
+        data={CONF_USERNAME: "user@example.com", CONF_PASSWORD: "pw"},
+        options=options or {},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def _open(hass: HomeAssistant, entry: MockConfigEntry, step: str) -> str:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+    assert result["step_id"] == step
+    return str(result["flow_id"])
+
+
+TWO_RATE_INPUT = {
+    "meter": "electricity_import",
+    "start": "2026-10-20",
+    "standing_charge": 51.049,
+    "unit_rate": 31.532,
+    "offpeak_rate": 6.66,
+    "offpeak_start": "23:00:00",
+    "offpeak_end": "06:00:00",
+}
+
+
+async def test_add_two_rate_tariff(hass: HomeAssistant) -> None:
+    entry = _loaded_entry(hass)
+    flow_id = await _open(hass, entry, "add_tariff")
+    result = await hass.config_entries.options.async_configure(flow_id, TWO_RATE_INPUT)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["tariffs"] == {
+        "electricity_import": [
+            {
+                "start": "2026-10-20",
+                "standing_charge": 51.049,
+                "unit_rate": 31.532,
+                "offpeak_rate": 6.66,
+                "offpeak_start": "23:00",
+                "offpeak_end": "06:00",
+            }
+        ]
+    }
+
+
+async def test_add_flat_tariff_and_replace_same_start(hass: HomeAssistant) -> None:
+    flat = {"meter": "gas", "start": "2026-11-01", "standing_charge": 30, "unit_rate": 7}
+    entry = _loaded_entry(hass, {"tariffs": {"gas": [{**flat, "meter": None}]}})
+    flow_id = await _open(hass, entry, "add_tariff")
+    await hass.config_entries.options.async_configure(
+        flow_id, {**flat, "standing_charge": 34.66, "unit_rate": 8.1407}
+    )
+    assert entry.options["tariffs"]["gas"] == [
+        {"start": "2026-11-01", "standing_charge": 34.66, "unit_rate": 8.1407}
+    ]
+
+
+async def test_offpeak_fields_must_all_be_filled(hass: HomeAssistant) -> None:
+    entry = _loaded_entry(hass)
+    flow_id = await _open(hass, entry, "add_tariff")
+    partial = {k: v for k, v in TWO_RATE_INPUT.items() if k != "offpeak_end"}
+    result = await hass.config_entries.options.async_configure(flow_id, partial)
+    assert result["errors"] == {"base": "offpeak_incomplete"}
+    same = {**TWO_RATE_INPUT, "offpeak_end": "23:00:00"}
+    result = await hass.config_entries.options.async_configure(flow_id, same)
+    assert result["errors"] == {"base": "offpeak_empty"}
+
+
+async def test_cost_source_needs_a_tariff(hass: HomeAssistant) -> None:
+    entry = _loaded_entry(hass)
+    flow_id = await _open(hass, entry, "cost_source")
+    result = await hass.config_entries.options.async_configure(
+        flow_id, {"electricity_import": "tariff", "gas": "glow"}
+    )
+    assert result["errors"] == {"electricity_import": "no_tariff"}
+
+
+async def test_cost_source_and_remove_tariff(hass: HomeAssistant) -> None:
+    period = {"start": "2026-10-20", "standing_charge": 51.049, "unit_rate": 31.532}
+    entry = _loaded_entry(hass, {"tariffs": {"electricity_import": [period]}})
+    flow_id = await _open(hass, entry, "cost_source")
+    await hass.config_entries.options.async_configure(
+        flow_id, {"electricity_import": "tariff", "gas": "glow"}
+    )
+    assert entry.options["cost_source"] == {"electricity_import": "tariff", "gas": "glow"}
+
+    flow_id = await _open(hass, entry, "remove_tariff")
+    await hass.config_entries.options.async_configure(
+        flow_id, {"periods": ["electricity_import|2026-10-20"]}
+    )
+    assert entry.options["tariffs"] == {}
+    # Without a tariff, that meter falls back to Glowmarkt's cost.
+    assert entry.options["cost_source"] == {"gas": "glow"}

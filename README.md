@@ -8,8 +8,8 @@ dashboard, even when the data reaches Glowmarkt hours late.
 > **Status: early alpha.** You can add it from the UI. It finds your meters
 > (one device per property) and imports half-hourly usage and cost into
 > long-term statistics for the Energy dashboard, back-filled to the first
-> reading Glowmarkt holds. There are no sensors yet, and cost does not yet
-> include the daily standing charge.
+> reading Glowmarkt holds. You can enter your tariff to add the standing
+> charge and check Glowmarkt's cost. There are no sensors yet.
 
 ## Why another Glow integration?
 
@@ -70,6 +70,26 @@ The first import after setup fetches all history in 10-day chunks, about 20
 seconds per stream for six months of data. If Glowmarkt refuses data for a
 meter (for example an old property whose consent has expired), that meter is
 skipped with one warning in the log.
+
+## Your tariff and cost
+
+Glowmarkt's half-hourly cost leaves out the standing charge, and on many DCC
+accounts it is priced from the wrong tariff (for example a two-rate tariff
+priced at one flat rate). Under **Settings → Devices & services → Glow DCC →
+Configure** you can:
+
+- **Add a tariff period** for electricity or gas: start date, standing charge
+  (p/day), unit rate (p/kWh) and, for a two-rate tariff, the off-peak rate and
+  its clock times (for example 23:00 to 06:00). Add a new period ahead of a
+  price change; history is priced by the period each day falls in.
+- **Choose where cost comes from** for each meter: Glowmarkt's cost (the
+  default) or your tariff.
+
+With a tariff entered, the standing charge is added once per day (in the hour
+starting at local midnight), and every complete day Glowmarkt's cost is
+compared with your usage × your tariff. If they differ by more than 5% (or
+10p), a warning appears in **Settings → Repairs**. Saving a change rebuilds the
+cost history from the start.
 
 ## What it will provide
 

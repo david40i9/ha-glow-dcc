@@ -36,5 +36,56 @@
     "cannot_connect": {
       "message": "Could not reach Glowmarkt; Home Assistant will retry."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tariff and cost",
+        "description": "Glowmarkt's half-hourly cost leaves out the standing charge and is often priced from the wrong tariff. Enter your tariff to add the standing charge, check Glowmarkt's cost every day, and optionally price usage from your tariff instead. Saving any change rebuilds the cost history.",
+        "menu_options": {
+          "add_tariff": "Add a tariff period",
+          "remove_tariff": "Remove tariff periods",
+          "cost_source": "Choose where cost comes from"
+        }
+      },
+      "add_tariff": {
+        "title": "Add a tariff period",
+        "description": "Prices are in pence, as on your bill (including VAT). The period runs from its start date until the next period you add. For a two-rate tariff, fill in the off-peak rate and its times on the clock (for example 23:00 to 06:00); leave them empty for a single rate.",
+        "data": {
+          "meter": "Meter",
+          "start": "Start date",
+          "standing_charge": "Standing charge (pence per day)",
+          "unit_rate": "Unit rate, or peak rate (pence per kWh)",
+          "offpeak_rate": "Off-peak rate (pence per kWh)",
+          "offpeak_start": "Off-peak starts",
+          "offpeak_end": "Off-peak ends"
+        }
+      },
+      "remove_tariff": {
+        "title": "Remove tariff periods",
+        "data": {
+          "periods": "Periods to remove"
+        }
+      },
+      "cost_source": {
+        "title": "Where cost comes from",
+        "description": "Glowmarkt's cost is used unless you choose your tariff for a meter. You need at least one tariff period for that meter first.",
+        "data": {
+          "electricity_import": "Electricity import",
+          "gas": "Gas"
+        }
+      }
+    },
+    "error": {
+      "offpeak_incomplete": "Fill in all three off-peak fields, or leave all three empty.",
+      "offpeak_empty": "Off-peak start and end can't be the same time.",
+      "no_tariff": "Add a tariff period for this meter first."
+    }
+  },
+  "issues": {
+    "cost_mismatch": {
+      "title": "Glowmarkt's {meter} cost doesn't match your tariff",
+      "description": "For {property}, Glowmarkt priced {meter} on {day} at {glow}, but your tariff gives {tariff} (unit charges only, before the standing charge). {days} recent day(s) disagree by more than 5%.\n\nGlowmarkt's tariff for your meter may be wrong. To price this meter from your tariff instead, go to Settings → Devices & services → Glow DCC → Configure → Choose where cost comes from. This warning clears itself when the costs agree again."
+    }
   }
 }

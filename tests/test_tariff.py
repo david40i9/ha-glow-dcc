@@ -1,0 +1,163 @@
+"""Tests for tariff maths: time windows, BST changes, standing charges, checks."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from custom_components.ha_glow_dcc.api import Reading
+from custom_components.ha_glow_dcc.tariff import (
+    DayCheck,
+    TariffPeriod,
+    add_standing_charges,
+    compare_days,
+    complete_local_days,
+    period_for,
+    periods_from_options,
+    tariff_cost_hours,
+)
+
+LONDON = ZoneInfo("Europe/London")
+TWO_RATE = TariffPeriod(
+    start=date(2026, 1, 1),
+    standing_charge=50.0,
+    unit_rate=30.0,
+    offpeak_rate=6.66,
+    offpeak_start=time(23, 0),
+    offpeak_end=time(6, 0),
+)
+
+
+def half_hours(start: datetime, count: int, kwh: float = 1.0) -> list[Reading]:
+    return [Reading(start + timedelta(minutes=30 * i), kwh) for i in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("clock", "rate"),
+    [
+        (time(22, 30), 30.0),
+        (time(23, 0), 6.66),
+        (time(0, 0), 6.66),
+        (time(5, 30), 6.66),
+        (time(6, 0), 30.0),
+        (time(12, 0), 30.0),
+    ],
+)
+def test_offpeak_window_past_midnight(clock: time, rate: float) -> None:
+    assert TWO_RATE.rate_at(clock) == rate
+
+
+def test_offpeak_window_within_a_day() -> None:
+    period = TariffPeriod(date(2026, 1, 1), 50, 30, 5, time(0, 30), time(4, 30))
+    assert period.rate_at(time(0, 0)) == 30
+    assert period.rate_at(time(0, 30)) == 5
+    assert period.rate_at(time(4, 0)) == 5
+    assert period.rate_at(time(4, 30)) == 30
+
+
+def test_flat_rate() -> None:
+    period = TariffPeriod(date(2026, 1, 1), 34.66, 8.1407)
+    assert not period.has_offpeak
+    assert period.rate_at(time(23, 30)) == 8.1407
+
+
+def test_round_trip_and_describe() -> None:
+    assert TariffPeriod.from_dict(TWO_RATE.to_dict()) == TWO_RATE
+    flat = TariffPeriod(date(2026, 1, 1), 34.66, 8.1407)
+    assert TariffPeriod.from_dict(flat.to_dict()) == flat
+    assert TWO_RATE.describe() == "from 2026-01-01: 30p/kWh, 6.66p 23:00-06:00, 50p/day"
+
+
+def test_periods_from_options_sorted_and_picked_by_date() -> None:
+    later = TariffPeriod(date(2027, 4, 1), 52.0, 33.109, 6.993, time(23), time(6))
+    options = {"tariffs": {"electricity_import": [later.to_dict(), TWO_RATE.to_dict()]}}
+    periods = periods_from_options(options, "electricity_import")
+    assert periods == [TWO_RATE, later]
+    assert periods_from_options(options, "gas") == []
+    assert period_for(periods, date(2025, 12, 31)) is None
+    assert period_for(periods, date(2027, 3, 31)) == TWO_RATE
+    assert period_for(periods, date(2027, 4, 1)) == later
+
+
+def _priced(readings: list[Reading]) -> dict[datetime, float]:
+    hours = {r.start.replace(minute=0) for r in readings}
+    return tariff_cost_hours(readings, hours, [TWO_RATE], LONDON)
+
+
+def test_offpeak_follows_the_clock_in_bst() -> None:
+    """In summer, 23:00-06:00 on the clock is 22:00-05:00 UTC."""
+    readings = half_hours(datetime(2026, 7, 1, 21, tzinfo=UTC), 18)  # 21:00-06:00 UTC
+    priced = _priced(readings)
+    assert priced[datetime(2026, 7, 1, 21, tzinfo=UTC)] == pytest.approx(0.60)  # 22:00 BST
+    assert priced[datetime(2026, 7, 1, 22, tzinfo=UTC)] == pytest.approx(0.1332)  # 23:00 BST
+    assert priced[datetime(2026, 7, 2, 4, tzinfo=UTC)] == pytest.approx(0.1332)  # 05:00 BST
+    assert priced[datetime(2026, 7, 2, 5, tzinfo=UTC)] == pytest.approx(0.60)  # 06:00 BST
+
+
+def test_offpeak_on_the_spring_clock_change() -> None:
+    """29 Mar 2026: clocks go forward at 01:00 UTC; off-peak ends 06:00 BST = 05:00 UTC."""
+    priced = _priced(half_hours(datetime(2026, 3, 29, 0, tzinfo=UTC), 14))
+    offpeak = [h.hour for h, v in sorted(priced.items()) if v == pytest.approx(0.1332)]
+    assert offpeak == [0, 1, 2, 3, 4]
+    assert priced[datetime(2026, 3, 29, 5, tzinfo=UTC)] == pytest.approx(0.60)
+
+
+def test_offpeak_on_the_autumn_clock_change() -> None:
+    """24/25 Oct 2026: off-peak starts 23:00 BST (22:00 UTC), ends 06:00 GMT (06:00 UTC)."""
+    priced = _priced(half_hours(datetime(2026, 10, 24, 21, tzinfo=UTC), 20))
+    offpeak = [h for h, v in sorted(priced.items()) if v == pytest.approx(0.1332)]
+    assert offpeak[0] == datetime(2026, 10, 24, 22, tzinfo=UTC)
+    assert offpeak[-1] == datetime(2026, 10, 25, 5, tzinfo=UTC)
+    assert len(offpeak) == 8  # 7 hours on the clock plus the repeated 01:00
+
+
+def test_no_period_means_no_price() -> None:
+    readings = half_hours(datetime(2025, 12, 31, 0, tzinfo=UTC), 2)
+    assert _priced(readings) == {}
+
+
+def test_standing_charge_once_per_local_day_at_midnight() -> None:
+    # 2 Jul 2026 (BST): local midnight is 23:00 UTC on 1 Jul.
+    hours = {datetime(2026, 7, 1, 21, tzinfo=UTC) + timedelta(hours=i): 0.0 for i in range(26)}
+    with_sc = add_standing_charges(hours, [TWO_RATE], LONDON)
+    charged = {h: v for h, v in with_sc.items() if v}
+    assert charged == {
+        datetime(2026, 7, 1, 21, tzinfo=UTC): pytest.approx(0.5),  # first hour we have of 1 Jul
+        datetime(2026, 7, 1, 23, tzinfo=UTC): pytest.approx(0.5),  # midnight 2 Jul
+    }
+
+
+def test_standing_charge_moves_to_first_hour_with_data() -> None:
+    hours = {datetime(2026, 11, 3, 2, tzinfo=UTC): 1.0, datetime(2026, 11, 3, 3, tzinfo=UTC): 1.0}
+    with_sc = add_standing_charges(hours, [TWO_RATE], LONDON)
+    assert with_sc[datetime(2026, 11, 3, 2, tzinfo=UTC)] == pytest.approx(1.5)
+    assert with_sc[datetime(2026, 11, 3, 3, tzinfo=UTC)] == pytest.approx(1.0)
+
+
+def test_complete_local_days_handles_23_and_25_hour_days() -> None:
+    spring = [datetime(2026, 3, 29, 0, tzinfo=UTC) + timedelta(hours=i) for i in range(23)]
+    autumn = [datetime(2026, 10, 24, 23, tzinfo=UTC) + timedelta(hours=i) for i in range(25)]
+    assert complete_local_days(spring, LONDON) == {date(2026, 3, 29)}
+    assert complete_local_days(autumn, LONDON) == {date(2026, 10, 25)}
+    assert complete_local_days(spring[:-1], LONDON) == set()
+
+
+@pytest.mark.parametrize(
+    ("glow", "mine", "disagrees"),
+    [(3.00, 3.10, False), (3.00, 3.20, True), (0.50, 0.58, False), (1.00, 1.20, True)],
+)
+def test_mismatch_threshold(glow: float, mine: float, disagrees: bool) -> None:
+    assert DayCheck(date(2026, 1, 1), glow, mine).disagrees is disagrees
+
+
+def test_compare_days_only_uses_complete_days() -> None:
+    day = [datetime(2026, 11, 3, 0, tzinfo=UTC) + timedelta(hours=i) for i in range(24)]
+    partial = [datetime(2026, 11, 4, 0, tzinfo=UTC)]
+    glow = dict.fromkeys(day + partial, 0.1)
+    mine = dict.fromkeys(day + partial, 0.2)
+    checks = compare_days(glow, mine, day + partial, LONDON)
+    assert [(c.day, round(c.glow_gbp, 2), round(c.tariff_gbp, 2)) for c in checks] == [
+        (date(2026, 11, 3), 2.4, 4.8)
+    ]
