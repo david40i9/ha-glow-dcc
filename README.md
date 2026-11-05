@@ -5,9 +5,9 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app) and puts
 correct half-hourly electricity and gas usage and cost into the Energy
 dashboard, even when the data reaches Glowmarkt hours late.
 
-> **Status: early alpha.** This release contains the API client, tests and CI
-> only. It does not create any entities yet and there is nothing to set up in
-> the UI. Setup, statistics import and sensors follow in the next releases.
+> **Status: early alpha.** You can add it from the UI and it finds your meters
+> (one device per property), but it does not create sensors or statistics yet.
+> Those follow in the next releases.
 
 ## Why another Glow integration?
 
@@ -23,6 +23,23 @@ filled in.
 The domain is `ha_glow_dcc`. The popular `hildebrandglow_dcc` integration uses
 a different domain, so you can install both and compare them. Installing this
 one does not change, rename or remove anything from the other.
+
+## Installing the alpha
+
+Needs Home Assistant 2026.9 or later.
+
+While this repository is private, HACS cannot install it, so copy it by hand:
+
+1. Download the repository (Code → Download ZIP) and unzip it.
+2. Copy the `custom_components/ha_glow_dcc` folder into your Home Assistant
+   `config/custom_components/` folder (for example with the Samba share or
+   Studio Code Server add-on).
+3. Restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration**, search for
+   **Glow DCC** and enter your Bright email and password.
+
+Your existing Glow integration is not affected. To remove the alpha, delete
+the integration entry, then the `ha_glow_dcc` folder, and restart.
 
 ## What it will provide
 
