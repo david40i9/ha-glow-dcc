@@ -122,6 +122,7 @@ def _mock_glow(
     mocked.get(FIRST_TIME, json={"data": {}})  # gas: no data
     mocked.get(re.compile(rf"/resource/{ELEC}/readings"), json=elec)
     mocked.get(re.compile(rf"/resource/{ELEC_COST}/readings"), json=cost)
+    mocked.get(f"{BASE}/resource/{ELEC_COST}/tariff", json=load_fixture("tariff_elec_cost.json"))
     mocked.get(
         f"{BASE}/resource/{ELEC_COST}/tariff-list",
         json=tariff_list if tariff_list is not None else {"data": []},
@@ -275,10 +276,22 @@ async def test_stale_meter_is_not_refetched_every_poll(
     last_ts = int(datetime(2026, 11, 3, 12, 30, tzinfo=UTC).timestamp())
     aioclient_mock.get(f"{BASE}/resource/{ELEC}/last-time", json={"data": {"lastTs": last_ts}})
     aioclient_mock.get(FIRST_TIME, json={"data": {}})  # gas: still no data
+    aioclient_mock.get(
+        f"{BASE}/user/verification/status", json=load_fixture("verification_status.json")
+    )
     await entry.runtime_data.importer.async_update()
     paths = [url.path for _m, url, _d, _h in aioclient_mock.mock_calls]
     assert any(p.endswith("/last-time") for p in paths)
     assert not any(p.endswith("/readings") for p in paths)
+
+    # ...and it is reported: a Repairs warning and the "no new data" sensor.
+    await hass.async_block_till_done()
+    assert any(i.startswith("stale_") for i in _issue_ids(hass))
+    assert hass.states.get("binary_sensor.dcc_sourced_electricity_import_no_new_data").state == "on"
+    latest = hass.states.get("sensor.dcc_sourced_electricity_import_latest_data")
+    assert latest.state == "2026-11-03T13:00:00+00:00"
+    # Nothing has arrived for days, so "today" is unknown rather than 0.
+    assert hass.states.get("sensor.dcc_sourced_electricity_import_today").state == "unknown"
 
 
 # ---------------------------------------------------------- tariff and cost

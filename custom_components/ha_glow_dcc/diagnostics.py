@@ -42,6 +42,18 @@ async def async_get_config_entry_diagnostics(
             ]
             for meter, checks in data.importer.cost_checks.items()
         },
+        "meters": [
+            {
+                "meter": key,
+                "latest_data": summary.latest.isoformat() if summary.latest else None,
+                "days": sorted(day.isoformat() for day in summary.usage),
+                "your_tariff_periods": len(summary.periods),
+                "glow_rate_windows": len(summary.glow_tariff.windows)
+                if summary.glow_tariff
+                else None,
+            }
+            for (_ve, key), summary in data.importer.summaries.items()
+        ],
         "properties": [
             {
                 "resources": [
