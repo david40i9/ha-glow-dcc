@@ -39,6 +39,9 @@ from .const import API_BASE_URL, BRIGHT_APPLICATION_ID, MAX_WINDOW
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = aiohttp.ClientTimeout(total=30)
+# Seconds to wait before each retry of a GET that timed out or got a server
+# error. One slow reply shouldn't throw away a whole history fetch.
+RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0)
 # Renew the token when it has less than this left to run.
 TOKEN_RENEW_MARGIN = timedelta(days=1)
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
@@ -333,18 +336,28 @@ class GlowmarktClient:
         """
         await self._ensure_token()
         try:
-            return await self._raw_request("GET", path, params=params)
+            return await self._get_with_retry(path, params)
         except GlowmarktAuthError:
             pass
         async with self._auth_lock:
             await self.authenticate()  # raises GlowmarktAuthError if the password is wrong
         try:
-            return await self._raw_request("GET", path, params=params)
+            return await self._get_with_retry(path, params)
         except GlowmarktAuthError as err:
             raise GlowmarktConsentError(
                 "Glowmarkt refused the data although login works; "
                 "the meter's data consent may have expired"
             ) from err
+
+    async def _get_with_retry(self, path: str, params: Mapping[str, str] | None) -> Any:
+        """GET, retrying a timeout or server error a couple of times."""
+        for delay in RETRY_DELAYS:
+            try:
+                return await self._raw_request("GET", path, params=params)
+            except GlowmarktConnectionError as err:
+                _LOGGER.debug("Retrying %s in %ss: %s", path, delay, err)
+                await asyncio.sleep(delay)
+        return await self._raw_request("GET", path, params=params)
 
     # ------------------------------------------------------------- discovery
 
