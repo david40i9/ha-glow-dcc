@@ -1,0 +1,42 @@
+{
+ "valid": true,
+ "status": "OK",
+ "resourceId": "00000000-0000-4000-8000-000000000006",
+ "classifier": "gas.consumption.cost",
+ "data": [
+  {
+   "plan": [
+    {
+     "planDetail": [
+      {
+       "standing": 28.825
+      },
+      {
+       "ratem3": 63.324,
+       "rate": 5.601
+      }
+     ]
+    }
+   ],
+   "effectiveDate": "2026-05-14 00:00:00",
+   "displayName": "fromDCC"
+  },
+  {
+   "plan": [
+    {
+     "planDetail": [
+      {
+       "standing": 28.78
+      },
+      {
+       "ratem3": 80.676,
+       "rate": 7.19
+      }
+     ]
+    }
+   ],
+   "effectiveDate": "2026-07-03 00:00:00",
+   "displayName": "fromDCC"
+  }
+ ]
+}

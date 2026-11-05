@@ -10,6 +10,7 @@ dashboard (see ``statistics.py``). Sensors arrive in a later release.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
@@ -19,6 +20,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.recorder import get_instance
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
 from .const import DOMAIN, SUPPORTED_CLASSIFIERS
@@ -91,7 +93,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     entry.async_on_unload(
         async_track_time_change(hass, importer.async_update, minute=list(POLL_MINUTES), second=0)
     )
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
+    """Tariff or cost source changed: rebuild the cost history, then reload.
+
+    The cost statistics are cleared so the next import back-fills them, priced
+    with the new settings, from the first reading Glowmarkt holds.
+    """
+    cost_ids = entry.runtime_data.importer.cost_statistic_ids()
+    if cost_ids:
+        done: asyncio.Future[None] = hass.loop.create_future()
+
+        def _on_done() -> None:  # called from the recorder thread
+            hass.loop.call_soon_threadsafe(done.set_result, None)
+
+        get_instance(hass).async_clear_statistics(cost_ids, on_done=_on_done)
+        await done
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool:
