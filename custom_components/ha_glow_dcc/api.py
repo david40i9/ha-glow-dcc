@@ -174,10 +174,16 @@ class GlowmarktClient:
         self._timeout = timeout
         self._token: str | None = None
         self._token_expires: datetime | None = None
+        self._account_id: str | None = None
         self._auth_lock = asyncio.Lock()
 
     def __repr__(self) -> str:  # never show credentials
         return f"<GlowmarktClient base_url={self._base_url!r}>"
+
+    @property
+    def account_id(self) -> str | None:
+        """The Glowmarkt account ID, known after the first login."""
+        return self._account_id
 
     @property
     def token_expires(self) -> datetime | None:
@@ -212,6 +218,8 @@ class GlowmarktClient:
             self._token = None
             raise GlowmarktAuthError("Glowmarkt rejected the login")
         self._token = str(data["token"])
+        if data.get("accountId"):
+            self._account_id = str(data["accountId"])
         exp = data.get("exp")
         self._token_expires = (
             datetime.fromtimestamp(int(exp), UTC) if isinstance(exp, int | float) else None
