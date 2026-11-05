@@ -7,14 +7,28 @@ from collections.abc import Mapping
 from typing import Any
 
 import probatio as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    DateSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    TimeSelector,
 )
 
 from .api import (
@@ -23,6 +37,20 @@ from .api import (
     GlowmarktError,
 )
 from .const import DOMAIN, SUPPORTED_CLASSIFIERS
+from .tariff import (
+    OPT_COST_SOURCE,
+    OPT_TARIFFS,
+    SOURCE_GLOW,
+    SOURCE_TARIFF,
+    TariffPeriod,
+    periods_from_options,
+)
+
+# Meters you can enter a tariff for, by statistics series key.
+TARIFF_METERS: dict[str, str] = {
+    "electricity_import": "Electricity import",
+    "gas": "Gas",
+}
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -67,6 +95,12 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
     MINOR_VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> GlowDccOptionsFlow:
+        """Tariff and cost settings."""
+        return GlowDccOptionsFlow()
 
     async def _try_login(self, username: str, password: str) -> tuple[str | None, dict[str, str]]:
         errors: dict[str, str] = {}
@@ -129,3 +163,160 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"username": entry.data[CONF_USERNAME]},
             errors=errors,
         )
+
+
+def _pence(label_max: float = 1000) -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(
+            min=0, max=label_max, step="any", mode=NumberSelectorMode.BOX, unit_of_measurement="p"
+        )
+    )
+
+
+def _meter_selector() -> SelectSelector:
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[SelectOptionDict(value=k, label=v) for k, v in TARIFF_METERS.items()],
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+ADD_TARIFF_SCHEMA = vol.Schema(
+    {
+        vol.Required("meter"): _meter_selector(),
+        vol.Required("start"): DateSelector(),
+        vol.Required("standing_charge"): _pence(),
+        vol.Required("unit_rate"): _pence(),
+        vol.Optional("offpeak_rate"): _pence(),
+        vol.Optional("offpeak_start"): TimeSelector(),
+        vol.Optional("offpeak_end"): TimeSelector(),
+    }
+)
+
+
+class GlowDccOptionsFlow(OptionsFlow):
+    """Enter your tariff and choose where cost comes from."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Menu."""
+        options = ["add_tariff", "cost_source"]
+        if self.config_entry.options.get(OPT_TARIFFS):
+            options.insert(1, "remove_tariff")
+        return self.async_show_menu(step_id="init", menu_options=options)
+
+    def _save(self, tariffs: dict[str, Any], sources: dict[str, str]) -> ConfigFlowResult:
+        data = dict(self.config_entry.options)
+        data[OPT_TARIFFS] = tariffs
+        data[OPT_COST_SOURCE] = sources
+        return self.async_create_entry(data=data)
+
+    async def async_step_add_tariff(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add (or replace) one tariff period."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            offpeak = [user_input.get(k) for k in ("offpeak_rate", "offpeak_start", "offpeak_end")]
+            if any(v not in (None, "") for v in offpeak) and not all(
+                v not in (None, "") for v in offpeak
+            ):
+                errors["base"] = "offpeak_incomplete"
+            elif user_input.get("offpeak_start") and (
+                user_input["offpeak_start"] == user_input["offpeak_end"]
+            ):
+                errors["base"] = "offpeak_empty"
+            else:
+                period = TariffPeriod.from_dict(
+                    {
+                        "start": user_input["start"],
+                        "standing_charge": user_input["standing_charge"],
+                        "unit_rate": user_input["unit_rate"],
+                        "offpeak_rate": user_input.get("offpeak_rate"),
+                        "offpeak_start": user_input.get("offpeak_start"),
+                        "offpeak_end": user_input.get("offpeak_end"),
+                    }
+                )
+                meter = user_input["meter"]
+                tariffs = {
+                    key: list(value)
+                    for key, value in self.config_entry.options.get(OPT_TARIFFS, {}).items()
+                }
+                kept = [p for p in tariffs.get(meter, []) if p["start"] != period.start.isoformat()]
+                tariffs[meter] = sorted([*kept, period.to_dict()], key=lambda p: p["start"])
+                sources = dict(self.config_entry.options.get(OPT_COST_SOURCE, {}))
+                return self._save(tariffs, sources)
+        return self.async_show_form(
+            step_id="add_tariff",
+            data_schema=self.add_suggested_values_to_schema(ADD_TARIFF_SCHEMA, user_input or {}),
+            errors=errors,
+        )
+
+    async def async_step_remove_tariff(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove one or more tariff periods."""
+        options = self.config_entry.options
+        choices = [
+            SelectOptionDict(
+                value=f"{meter}|{period.start.isoformat()}",
+                label=f"{TARIFF_METERS.get(meter, meter)} {period.describe()}",
+            )
+            for meter in TARIFF_METERS
+            for period in periods_from_options(options, meter)
+        ]
+        if user_input is not None:
+            remove = set(user_input.get("periods", []))
+            tariffs = {
+                meter: [p for p in periods if f"{meter}|{p['start']}" not in remove]
+                for meter, periods in options.get(OPT_TARIFFS, {}).items()
+            }
+            tariffs = {meter: periods for meter, periods in tariffs.items() if periods}
+            sources = {
+                meter: source
+                for meter, source in options.get(OPT_COST_SOURCE, {}).items()
+                if meter in tariffs or source != SOURCE_TARIFF
+            }
+            return self._save(tariffs, sources)
+        return self.async_show_form(
+            step_id="remove_tariff",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("periods"): SelectSelector(
+                        SelectSelectorConfig(
+                            options=choices, multiple=True, mode=SelectSelectorMode.LIST
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_cost_source(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose Glowmarkt's cost or your tariff for each meter."""
+        options = self.config_entry.options
+        current = options.get(OPT_COST_SOURCE, {})
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            for meter, source in user_input.items():
+                if source == SOURCE_TARIFF and not periods_from_options(options, meter):
+                    errors[meter] = "no_tariff"
+            if not errors:
+                return self._save(dict(options.get(OPT_TARIFFS, {})), dict(user_input))
+        source_selector = SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value=SOURCE_GLOW, label="Glowmarkt's cost"),
+                    SelectOptionDict(value=SOURCE_TARIFF, label="My tariff"),
+                ],
+                mode=SelectSelectorMode.LIST,
+            )
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(meter, default=current.get(meter, SOURCE_GLOW)): source_selector
+                for meter in TARIFF_METERS
+            }
+        )
+        return self.async_show_form(step_id="cost_source", data_schema=schema, errors=errors)

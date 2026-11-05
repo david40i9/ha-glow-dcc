@@ -26,6 +26,22 @@ async def async_get_config_entry_diagnostics(
             "data": async_redact_data(dict(entry.data), TO_REDACT),
         },
         "token_expires": expires.isoformat() if expires else None,
+        "options": dict(entry.options),
+        "last_import": data.importer.last_success.isoformat()
+        if data.importer.last_success
+        else None,
+        "cost_checks": {
+            meter: [
+                {
+                    "day": check.day.isoformat(),
+                    "glow_gbp": round(check.glow_gbp, 4),
+                    "tariff_gbp": round(check.tariff_gbp, 4),
+                    "disagrees": check.disagrees,
+                }
+                for check in checks
+            ]
+            for meter, checks in data.importer.cost_checks.items()
+        },
         "properties": [
             {
                 "resources": [

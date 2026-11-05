@@ -29,7 +29,7 @@ import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -459,6 +459,32 @@ class GlowmarktClient:
             plan_type=str(entry["type"]) if entry.get("type") else None,
             raw=entry,
         )
+
+    async def get_standing_charge_history(self, resource_id: str) -> list[tuple[date, float]]:
+        """Standing charges (pence per day) Glowmarkt has applied, oldest first.
+
+        From ``tariff-list``, which only cost resources have. Each entry is the
+        date it took effect and the standing charge. Entries without a standing
+        charge are skipped.
+        """
+        body = await self._get(f"/resource/{resource_id}/tariff-list")
+        data = body.get("data") if isinstance(body, Mapping) else None
+        if not isinstance(data, list):
+            return []
+        history: dict[date, float] = {}
+        for entry in data:
+            if not isinstance(entry, Mapping):
+                continue
+            effective = _parse_iso(entry.get("effectiveDate"))
+            plans = entry.get("plan")
+            if effective is None or not isinstance(plans, list) or not plans:
+                continue
+            details = plans[0].get("planDetail", []) if isinstance(plans[0], Mapping) else []
+            for detail in details:
+                if isinstance(detail, Mapping) and isinstance(detail.get("standing"), int | float):
+                    history[effective.date()] = float(detail["standing"])
+                    break
+        return sorted(history.items())
 
     async def catchup(self, resource_id: str) -> bool:
         """Ask Glowmarkt to fetch the latest data from the DCC.
