@@ -6,7 +6,7 @@ import asyncio
 import itertools
 import re
 from collections.abc import AsyncIterator
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import aiohttp
@@ -23,6 +23,7 @@ from custom_components.ha_glow_dcc.api import (
     GlowmarktConnectionError,
     GlowmarktConsentError,
     GlowmarktRequestError,
+    RateWindow,
 )
 from custom_components.ha_glow_dcc.const import API_BASE_URL, BRIGHT_APPLICATION_ID
 
@@ -371,6 +372,26 @@ async def test_tariff(client: GlowmarktClient, aioclient_mock: AiohttpClientMock
     assert tariff.rates == (6.66,)
     assert tariff.plan_type == "flatrate"
     assert tariff.valid_from == datetime(2026, 10, 20, tzinfo=UTC)
+
+
+async def test_time_of_use_tariff(
+    client: GlowmarktClient, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A two-rate tariff set in the Bright app: rates by time, on the UTC clock."""
+    aioclient_mock.post(f"{BASE}/auth", json=auth_ok())
+    tou = load_fixture("tariff_list_elec_cost.json")["data"][0]
+    body = {"data": [{"from": "2026-07-01 00:00:00", "type": "tou", "plan": tou["plan"]}]}
+    aioclient_mock.get(f"{BASE}/resource/{ELEC_COST}/tariff", json=body)
+    tariff = await client.get_tariff(ELEC_COST)
+    assert tariff is not None
+    assert tariff.standing_charge == pytest.approx(56.76)
+    assert len(tariff.windows) == 3
+    assert tariff.rate_at(datetime(2026, 7, 1, 2, tzinfo=UTC)) == pytest.approx(6.99)
+    assert tariff.rate_at(datetime(2026, 7, 1, 12, tzinfo=UTC)) == pytest.approx(28.62)
+    assert tariff.rate_at(datetime(2026, 7, 1, 23, 30, tzinfo=UTC)) == pytest.approx(6.99)
+    # Windows that run past midnight are understood too.
+    assert RateWindow(time(23), time(6), 5.0).contains(time(1))
+    assert not RateWindow(time(23), time(6), 5.0).contains(time(12))
 
 
 async def test_tariff_empty(client: GlowmarktClient, aioclient_mock: AiohttpClientMocker) -> None:

@@ -3,9 +3,10 @@
 The domain is ``ha_glow_dcc`` so it can be installed next to the existing
 ``hildebrandglow_dcc`` integration without either one touching the other.
 
-This alpha logs in, finds your meters, shows one device per property and
-imports half-hourly usage and cost as long-term statistics for the Energy
-dashboard (see ``statistics.py``). Sensors arrive in a later release.
+It logs in, finds your meters, shows one device per property and imports
+half-hourly usage and cost as long-term statistics for the Energy dashboard
+(see ``statistics.py``). Sensors show today and yesterday, the rates and
+whether data has stopped arriving; warnings go to Settings → Repairs.
 """
 
 from __future__ import annotations
@@ -14,10 +15,11 @@ import asyncio
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.recorder import get_instance
@@ -28,6 +30,7 @@ from .statistics import StatisticsImporter
 
 # Poll a few minutes after each half hour, when new readings are most likely.
 POLL_MINUTES = (7, 37)
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 __all__ = ["DOMAIN"]
 
@@ -87,6 +90,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
             entry_type=dr.DeviceEntryType.SERVICE,
         )
 
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
     # First import (and back-fill, on a new install) runs in the background so
     # Home Assistant start-up isn't held up. It is cancelled on unload.
     entry.async_create_background_task(hass, importer.async_update(), f"{DOMAIN} first import")
@@ -116,5 +121,13 @@ async def _async_options_updated(hass: HomeAssistant, entry: GlowConfigEntry) ->
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool:
-    """Nothing to unload yet: no platforms are set up."""
-    return True
+    """Remove the sensors; the import timer is stopped by ``async_on_unload``."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
+    """Clear this account's warnings from Repairs when it is deleted."""
+    registry = ir.async_get(hass)
+    for domain, issue_id in list(registry.issues):
+        if domain == DOMAIN and entry.entry_id in issue_id:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
