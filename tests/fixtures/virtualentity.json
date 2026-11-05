@@ -1,0 +1,52 @@
+[
+ {
+  "clone": false,
+  "active": true,
+  "resources": [
+   {
+    "resourceId": "00000000-0000-4000-8000-000000000008",
+    "name": "gas consumption"
+   },
+   {
+    "resourceId": "00000000-0000-4000-8000-000000000006",
+    "name": "gas cost"
+   },
+   {
+    "resourceId": "00000000-0000-4000-8000-000000000002",
+    "name": "electricity cost"
+   },
+   {
+    "resourceId": "00000000-0000-4000-8000-000000000004",
+    "name": "electricity consumption"
+   }
+  ],
+  "name": "DCC Sourced",
+  "veId": "00000000-0000-4000-8000-0000000000d9",
+  "updatedAt": "2026-05-14T20:02:44.303Z",
+  "createdAt": "2026-05-14T19:52:22.420Z",
+  "veChildren": []
+ },
+ {
+  "clone": false,
+  "active": true,
+  "resources": [
+   {
+    "resourceId": "00000000-0000-4000-8000-00000000000b",
+    "name": "electricity consumption"
+   },
+   {
+    "resourceId": "00000000-0000-4000-8000-000000000009",
+    "name": "electricity cost"
+   },
+   {
+    "resourceId": "00000000-0000-4000-8000-00000000000d",
+    "name": "reactive import"
+   }
+  ],
+  "name": "DCC Sourced (old)",
+  "veId": "00000000-0000-4000-8000-0000000000da",
+  "updatedAt": "2026-05-14T19:53:22.359Z",
+  "createdAt": "2026-02-28T09:29:24.361Z",
+  "veChildren": []
+ }
+]

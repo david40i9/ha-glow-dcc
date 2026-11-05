@@ -1,0 +1,9 @@
+{
+ "status": "OK",
+ "name": "electricity consumption",
+ "resourceId": "00000000-0000-4000-8000-000000000004",
+ "classifier": "electricity.consumption",
+ "data": {
+  "lastTs": 1793845800
+ }
+}
