@@ -141,6 +141,7 @@ Each property's device has, for each meter:
 | *Meter* cost today / cost yesterday | £, including the standing charge |
 | *Meter* unit rate | £/kWh now: your tariff if entered, otherwise Glowmarkt's |
 | *Meter* standing charge | £ per day |
+| *Meter* last half hour | kWh in the newest half hour, with the last 24 hours of half hours as a `readings` attribute for charts |
 | *Meter* latest data | When the newest half hour Glowmarkt holds ended |
 | *Meter* no new data | On when the newest data is more than a day old |
 | *Meter* meter reading (estimated) | Electricity only: a reading you enter plus the usage since |
@@ -149,6 +150,31 @@ Each property's device has, for each meter:
 hours late, so "today" starts low and catches up. Use these for cards and automations, not
 for the Energy dashboard: use the statistics above there. The unit rate can
 also be used as the Energy dashboard's "entity with the current price".
+
+### Half-hourly chart
+
+Home Assistant only keeps imported history by the hour, so the Energy
+dashboard can't show half hours. The "last half hour" sensor carries the
+last 24 hours of half-hourly readings instead (up to the newest one
+Glowmarkt has, so usually a few hours behind). With the
+[ApexCharts card](https://github.com/RomRider/apexcharts-card) installed
+from the Marketplace, this card draws them as bars (change the entity to
+yours):
+
+```yaml
+type: custom:apexcharts-card
+header:
+  show: true
+  title: Electricity, half-hourly
+graph_span: 30h
+series:
+  - entity: sensor.your_property_electricity_import_last_half_hour
+    name: Import
+    type: column
+    unit: kWh
+    data_generator: |
+      return entity.attributes.readings.map(r => [new Date(r.start).getTime(), r.kwh]);
+```
 
 ### Estimated meter reading
 
