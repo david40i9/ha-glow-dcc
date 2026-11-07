@@ -173,6 +173,9 @@ class MeterSummary:
     glow_standing: list[TariffPeriod] = field(default_factory=list)
     glow_tariff: Tariff | None = None
     meter_reading: float | None = None  # estimated, kWh
+    # The last 24 hours of half-hourly readings up to the newest one received
+    # (None where a half hour hasn't arrived), oldest first.
+    half_hours: list[Reading] = field(default_factory=list)
 
     def unit_rate(self, now: datetime, tz: tzinfo) -> float | None:
         """Pence per kWh right now: your tariff if entered, else Glowmarkt's."""
@@ -210,6 +213,16 @@ def daily_totals(hours: dict[datetime, float], tz: tzinfo, since: date) -> dict[
         if day >= since:
             days[day] = days.get(day, 0.0) + value
     return days
+
+
+def last_day_of_half_hours(readings: Iterable[Reading]) -> list[Reading]:
+    """The 48 half hours ending with the newest one that has a value."""
+    by_start = {r.start: r.value for r in readings}
+    newest = max((start for start, value in by_start.items() if value is not None), default=None)
+    if newest is None:
+        return []
+    starts = [newest - HALF_HOUR * i for i in range(47, -1, -1)]
+    return [Reading(start, by_start.get(start)) for start in starts]
 
 
 def newest_reading_end(readings: Iterable[Reading]) -> datetime | None:
@@ -405,6 +418,7 @@ class StatisticsImporter:
         usage_hours = complete_hours(readings)
         base = await self._write(pairing.usage, usage, entity, usage_hours, start)
         summary.latest = newest_reading_end(readings) or summary.latest
+        summary.half_hours = last_day_of_half_hours(readings) or summary.half_hours
         summary.usage = daily_totals(usage_hours, tz, since)
         await self._update_meter_reading(entity, pairing, usage, summary, start, base, usage_hours)
 

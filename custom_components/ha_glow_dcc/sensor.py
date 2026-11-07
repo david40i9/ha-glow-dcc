@@ -124,6 +124,14 @@ SENSORS: tuple[GlowSensorDescription, ...] = (
         value=lambda s, now: _pounds(s.standing_charge(now, dt_util.get_default_time_zone())),
     ),
     GlowSensorDescription(
+        key="last_half_hour",
+        translation_key="last_half_hour",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=3,
+        value=lambda s, _now: s.half_hours[-1].value if s.half_hours else None,
+    ),
+    GlowSensorDescription(
         key="latest_data",
         translation_key="latest_data",
         device_class=SensorDeviceClass.TIMESTAMP,
@@ -165,7 +173,9 @@ async def async_setup_entry(
         resources = {r.classifier: r for r in entity.resources}
         cost = has_cost(entry, pairing, resources)
         sensors.extend(
-            GlowSensor(entry, entity, pairing, usage, description)
+            (GlowHalfHourSensor if description.key == "last_half_hour" else GlowSensor)(
+                entry, entity, pairing, usage, description
+            )
             for description in SENSORS
             if cost or not description.needs_cost
         )
@@ -262,3 +272,30 @@ class GlowMeterReadingSensor(GlowSensor):
             self._ve.ve_id, self._pairing.usage.key, MeterReading(reading, taken_at)
         )
         await data.importer.async_meter_reading_changed(self._ve.ve_id, self._pairing.usage.key)
+
+
+class GlowHalfHourSensor(GlowSensor):
+    """The newest half hour's usage, with the last 24 hours as an attribute.
+
+    The ``readings`` attribute is for chart cards (for example ApexCharts):
+    a list of ``{"start": <local ISO time>, "kwh": <value or null>}``. It is
+    left out of the recorder so it doesn't fill the database.
+    """
+
+    _unrecorded_attributes = frozenset({"readings", "start"})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        summary = self.summary
+        if summary is None or not summary.half_hours:
+            return None
+        return {
+            "start": dt_util.as_local(summary.half_hours[-1].start).isoformat(),
+            "readings": [
+                {
+                    "start": dt_util.as_local(r.start).isoformat(),
+                    "kwh": None if r.value is None else round(r.value, 3),
+                }
+                for r in summary.half_hours
+            ],
+        }

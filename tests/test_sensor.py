@@ -76,6 +76,13 @@ async def test_sensors_with_glowmarkt_tariff(
     assert _value(hass, f"{ELEC}_standing_charge") == pytest.approx(0.5105)
     assert hass.states.get(f"{ELEC}_unit_rate").attributes["unit_of_measurement"] == "GBP/kWh"
     assert hass.states.get(f"{ELEC}_latest_data").state == "2026-11-04T10:00:00+00:00"
+    # The newest half hour, with the last 24 hours of half hours for charts.
+    last = hass.states.get(f"{ELEC}_last_half_hour")
+    assert float(last.state) == pytest.approx(1.0)
+    readings = last.attributes["readings"]
+    assert len(readings) == 48
+    assert readings[0] == {"start": "2026-11-03T10:00:00+00:00", "kwh": 1.0}
+    assert readings[-1]["start"] == "2026-11-04T09:30:00+00:00"
     no_new = hass.states.get("binary_sensor.dcc_sourced_electricity_import_no_new_data")
     assert no_new.state == "off"
 
