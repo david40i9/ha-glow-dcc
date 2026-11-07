@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- New sensor for each meter, "last half hour": the newest half hour's kWh,
+  with the last 24 hours of half-hourly readings in a `readings` attribute
+  for chart cards such as ApexCharts. The attribute isn't stored by the
+  recorder. The README has an example card.
+
 ## 0.1.1
 
 - A Glowmarkt request that times out or gets a server error is now tried

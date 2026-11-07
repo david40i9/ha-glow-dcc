@@ -126,6 +126,9 @@
       "standing_charge": {
         "name": "{meter} standing charge"
       },
+      "last_half_hour": {
+        "name": "{meter} last half hour"
+      },
       "latest_data": {
         "name": "{meter} latest data"
       },

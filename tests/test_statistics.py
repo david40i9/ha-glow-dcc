@@ -27,6 +27,7 @@ from custom_components.ha_glow_dcc.statistics import (
     build_rows,
     complete_hours,
     floor_half_hour,
+    last_day_of_half_hours,
     statistic_id,
 )
 
@@ -91,6 +92,22 @@ def test_complete_hours_across_clock_change() -> None:
     assert sorted(hours) == [
         datetime(2026, 10, 24, 22, tzinfo=UTC) + timedelta(hours=i) for i in range(6)
     ]
+
+
+def test_last_day_of_half_hours_keeps_gaps() -> None:
+    start = datetime(2026, 11, 5, 18, tzinfo=UTC)
+    readings = [
+        Reading(start, 1.0),
+        Reading(start + timedelta(minutes=30), None),
+        Reading(start + timedelta(hours=1), 2.0),
+        Reading(start + timedelta(hours=2), None),  # newer, but empty
+    ]
+    day = last_day_of_half_hours(readings)
+    assert len(day) == 48
+    assert day[-1] == Reading(start + timedelta(hours=1), 2.0)
+    assert day[-2] == Reading(start + timedelta(minutes=30), None)
+    assert day[0].start == start + timedelta(hours=1) - timedelta(minutes=30 * 47)
+    assert last_day_of_half_hours([Reading(start, None)]) == []
 
 
 def test_build_rows_running_total() -> None:
