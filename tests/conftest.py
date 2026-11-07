@@ -29,3 +29,4 @@ def auto_enable_custom_integrations(recorder_mock: Any, enable_custom_integratio
 def no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     """Retry failed Glowmarkt requests at once, so tests stay fast."""
     monkeypatch.setattr("custom_components.ha_glow_dcc.api.RETRY_DELAYS", (0.0, 0.0))
+    monkeypatch.setattr("custom_components.ha_glow_dcc.statistics.CATCHUP_MAX_DELAY", 0.0)

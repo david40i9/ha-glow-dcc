@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
@@ -109,6 +110,8 @@ CONSENT_WARNING = timedelta(days=30)
 STALE_AFTER = timedelta(hours=24)
 # Days of daily totals kept in memory for the sensors (today and yesterday).
 SUMMARY_DAYS = 2
+# Glowmarkt asks for catch-up requests up to this many seconds after the half hour.
+CATCHUP_MAX_DELAY = 120.0
 CURRENCY = "GBP"
 
 
@@ -354,6 +357,27 @@ class StatisticsImporter:
                 self.last_success = dt_util.utcnow()
             finally:
                 async_dispatcher_send(self.hass, signal_updated(self.entry.entry_id))
+
+    async def async_catchup(self) -> None:
+        """Ask Glowmarkt to fetch the newest readings from the DCC for each meter.
+
+        Glowmarkt's guide says to call this once each half hour, a random
+        moment up to two minutes after the half hour, so not every user calls
+        at once. It returns straight away and any new data turns up later, in
+        time for the next import pass. A failure here doesn't matter: the
+        import still reads whatever Glowmarkt has.
+        """
+        await asyncio.sleep(random.uniform(0, CATCHUP_MAX_DELAY))  # noqa: S311 (not security)
+        for entity in self.entities:
+            by_classifier = {r.classifier: r for r in entity.resources}
+            for pairing in PAIRINGS:
+                usage = by_classifier.get(pairing.usage_classifier)
+                if usage is None or usage.resource_id in self.refused:
+                    continue
+                try:
+                    await self.client.catchup(usage.resource_id)
+                except GlowmarktError as err:
+                    _LOGGER.debug("Glowmarkt catch-up request failed: %s", err)
 
     async def _import_all(self) -> None:
         end = floor_half_hour(dt_util.utcnow())

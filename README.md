@@ -97,6 +97,12 @@ Each hour is written when both of its half hours have arrived, at the hour the
 energy was used. The last 3 days are re-read on every poll, so data that turns
 up late is slotted in and the running totals after it are corrected.
 
+On each half hour (at a random moment in the first two minutes, as Glowmarkt
+asks) the integration also sends Glowmarkt a "catch up" request for each
+meter. That asks Glowmarkt to fetch the newest readings from the DCC, so they
+are more likely to be there when the next poll reads them. It can't make the
+meter send data any sooner, so readings can still be hours late.
+
 To look at them without touching your Energy dashboard: **Developer tools →
 Statistics**, search for "Glow". To use them: **Settings → Dashboards →
 Energy**, add a grid consumption or gas source and pick the Glow statistic;
