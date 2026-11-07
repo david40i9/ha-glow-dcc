@@ -50,6 +50,12 @@ def mock_account(
         f"{BASE}/user/verification/status",
         json=consents if consents is not None else load_fixture("verification_status.json"),
     )
+    # The half-hourly "fetch new data" request. Register your own before this
+    # to change it: the first matching mock wins.
+    mocked.get(
+        re.compile(rf"^{re.escape(BASE)}/resource/[^/]+/catchup$"),
+        json=load_fixture("catchup.json"),
+    )
 
 
 FIRST_TIME = re.compile(rf"^{re.escape(BASE)}/resource/[^/]+/first-time$")

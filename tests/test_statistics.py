@@ -14,7 +14,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
@@ -249,6 +249,32 @@ async def test_lapsed_consent_is_skipped_not_retried(
     assert not [p for p in new_paths if ELEC in p]
 
 
+async def test_catch_up_asked_for_each_meter_on_the_half_hour(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(NOW)
+    # The electricity meter says yes; the gas meter's request fails, which is ignored.
+    # (Registered first, so these win over the helper's catch-all.)
+    aioclient_mock.get(f"{BASE}/resource/{ELEC}/catchup", json=load_fixture("catchup.json"))
+    aioclient_mock.get(re.compile(r"/resource/[^/]+/catchup$"), status=500)
+    _mock_glow(aioclient_mock, _half_hours(START, []), _half_hours(START, []))
+    await _setup(hass)
+
+    def catchups() -> list[str]:
+        return [str(url) for _m, url, _d, _h in aioclient_mock.mock_calls if "catchup" in str(url)]
+
+    assert catchups() == []
+    freezer.move_to(datetime(2026, 11, 5, 10, 30, tzinfo=UTC))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    asked = catchups()
+    assert any(ELEC in url for url in asked)
+    # Only usage resources are asked, never the cost ones.
+    assert not [url for url in asked if ELEC_COST in url]
+    assert len(set(asked)) == 2  # electricity import and gas
+
+
 async def test_glowmarkt_down_keeps_going(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -296,6 +322,7 @@ async def test_stale_meter_is_not_refetched_every_poll(
     aioclient_mock.get(
         f"{BASE}/user/verification/status", json=load_fixture("verification_status.json")
     )
+    aioclient_mock.get(re.compile(r"/resource/[^/]+/catchup$"), json=load_fixture("catchup.json"))
     await entry.runtime_data.importer.async_update()
     paths = [url.path for _m, url, _d, _h in aioclient_mock.mock_calls]
     assert any(p.endswith("/last-time") for p in paths)

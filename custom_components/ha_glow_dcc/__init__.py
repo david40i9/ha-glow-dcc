@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from datetime import datetime
 
 import probatio as vol
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -34,7 +35,9 @@ from .const import DOMAIN, SUPPORTED_CLASSIFIERS
 from .meter_reading import MeterReadingStore
 from .statistics import StatisticsImporter
 
-# Poll a few minutes after each half hour, when new readings are most likely.
+# Ask Glowmarkt to fetch new readings on each half hour, then poll a few
+# minutes later, when they are most likely to have arrived.
+CATCHUP_MINUTES = (0, 30)
 POLL_MINUTES = (7, 37)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 SERVICE_SET_METER_READING = "set_meter_reading"
@@ -130,6 +133,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     entry.async_create_background_task(hass, importer.async_update(), f"{DOMAIN} first import")
     entry.async_on_unload(
         async_track_time_change(hass, importer.async_update, minute=list(POLL_MINUTES), second=0)
+    )
+
+    @callback
+    def _catchup(_now: datetime) -> None:
+        # A background task, so it is cancelled if the entry unloads mid-wait.
+        entry.async_create_background_task(hass, importer.async_catchup(), f"{DOMAIN} catch-up")
+
+    entry.async_on_unload(
+        async_track_time_change(hass, _catchup, minute=list(CATCHUP_MINUTES), second=0)
     )
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
