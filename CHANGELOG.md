@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- On each half hour the integration now asks Glowmarkt to fetch the newest
+  readings from the DCC (Glowmarkt's "catch up" request), at a random moment
+  in the first two minutes as Glowmarkt's guide asks. The poll a few minutes
+  later then picks up anything new. A failed request is ignored.
+
 ## 0.1.2
 
 - New sensor for each meter, "last half hour": the newest half hour's kWh,
