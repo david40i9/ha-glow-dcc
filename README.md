@@ -5,21 +5,78 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app) and puts
 correct half-hourly electricity and gas usage and cost into the Energy
 dashboard, even when the data reaches Glowmarkt hours late.
 
-> **Status: 0.1.0, the first release.** It works on the author's own
-> account and is covered by tests, but it is young: run it alongside your
-> current Glow integration for a while before you rely on it.
+> **Status: 0.1.3, early days.** It works on the author's own account and
+> is covered by tests, but it is young: run it alongside your current Glow
+> integration for a while before you rely on it.
 
-What you get:
+## What it does
 
-- Half-hourly electricity import, electricity export (if your account has an
-  export feed) and gas, as hourly statistics for the Energy dashboard,
-  back-filled to the first reading Glowmarkt holds.
-- Cost in £, including the daily standing charge, from Glowmarkt or from your
-  own tariff, with a daily check that the two agree.
-- Sensors for today and yesterday, the unit rate and standing charge, when
-  data last arrived, and an estimated meter reading.
-- Warnings in **Settings → Repairs** when data stops arriving or Glowmarkt's
-  permission to read your meter is about to run out.
+- **Energy dashboard history:** half-hourly electricity import, electricity
+  export (if your account has an export feed) and gas, written as hourly
+  statistics at the hour the energy was used, back-filled to the first
+  reading Glowmarkt holds.
+- **Late data filled in:** the last 3 days are re-read every half hour, so
+  readings that reach Glowmarkt hours late are slotted in and the totals
+  corrected.
+- **Cost in £:** including the daily standing charge, from Glowmarkt or from
+  your own tariff (one rate or two rates, with dated price changes), with a
+  daily check that the two agree.
+- **Sensors:** today and yesterday (usage and cost), the current unit rate and
+  standing charge, the newest half hour with the last 24 hours of half hours
+  for charts, when data last arrived, and an estimated meter reading.
+- **Warnings** in **Settings → Repairs** when data stops arriving, Glowmarkt
+  refuses a meter's data, or its permission to read your meter is about to
+  run out.
+- **Runs side by side** with the `hildebrandglow_dcc` integration without
+  touching it.
+
+## What it doesn't do
+
+- **No live power.** Glowmarkt's DCC data is half-hourly and hours late, so
+  there's no "watts right now". That needs a Glow display or CAD and its own
+  local (MQTT) integration, which can run alongside this one.
+- **No real meter reading.** Glowmarkt can't read the number on your meter's
+  display for DCC meters, so the meter reading sensor is an estimate from a
+  reading you enter. There's none for gas, because gas meters read in cubic
+  metres.
+- **No export earnings.** Export cost isn't imported. If you export, the
+  Energy dashboard can work out earnings itself: add your export sensor under
+  "Return to grid" and enter your export price.
+- **No Agile tariffs.** Prices that change every half hour aren't read.
+- **Doesn't fill gaps Glowmarkt never receives.** If a half hour never
+  reaches Glowmarkt, it is missing here too.
+- **Doesn't change anything at Glowmarkt.** It only reads, apart from asking
+  Glowmarkt to fetch new data from the DCC each half hour. It never changes
+  your tariff, account or Bright app settings.
+- **No prepayment balance or top-ups.**
+
+## Constraints
+
+- **Cloud only.** Data comes from Glowmarkt over the internet, using your
+  Bright app email and password. If Glowmarkt is down or slow, imports wait
+  (failed requests are retried, then the next half-hourly poll tries again).
+- **UK smart meters reached through the DCC**, with the property set up in
+  the Bright app. Costs are in pounds.
+- **Data is hours late.** Readings usually reach Glowmarkt 2 to 8 hours after
+  the half hour, sometimes in batches and sometimes later. "Today" starts low
+  and catches up, and the "latest data" sensor tells you how far behind it is.
+- **Export only if your supplier sends it.** Many accounts have no export
+  feed, or an empty one.
+- **Hourly history only.** Home Assistant keeps imported long-term history by
+  the hour, so the Energy dashboard can't show half hours. The "last half
+  hour" sensor carries the last 24 hours of half hours for charts.
+- **Permission runs out.** Glowmarkt can read your meter only while your
+  consent is valid; renew it in the Bright app when warned. A property whose
+  data Glowmarkt refuses (for example an old address) is skipped until the
+  integration is reloaded or Home Assistant restarts.
+- **Glowmarkt's own cost can be wrong.** Its half-hourly cost leaves out the
+  standing charge, may use the wrong tariff, and applies two-rate times on
+  UTC, so they are an hour out during British Summer Time. Enter your tariff
+  and choose it as the cost source if that matters.
+- **First import takes a while.** All history is fetched in 10-day chunks,
+  about 20 seconds per meter for six months of data.
+- **Home Assistant 2026.9 or later**, and while this repository is private it
+  is installed by hand, not from the Marketplace (HACS).
 
 ## Why another Glow integration?
 
@@ -219,16 +276,8 @@ These appear in **Settings → Repairs** and clear themselves:
 
 ## Known limitations
 
-- Glowmarkt has no meter register reading for DCC meters, so the meter
-  reading is an estimate, and there isn't one for gas (gas meters read in
-  cubic metres).
-- Export cost isn't imported yet, and "agile" tariffs with prices that change
-  every half hour aren't read from Glowmarkt.
-- Glowmarkt applies time-of-use windows on UTC, so during British Summer Time
-  its own two-rate pricing is an hour out. Enter your tariff and choose "your
-  tariff" as the cost source if that matters to you.
-- A property whose data Glowmarkt refuses is retried only when the
-  integration is reloaded or Home Assistant restarts.
+See [What it doesn't do](#what-it-doesnt-do) and [Constraints](#constraints)
+near the top.
 
 ## Development
 
