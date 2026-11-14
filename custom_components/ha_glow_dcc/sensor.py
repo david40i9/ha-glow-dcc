@@ -178,7 +178,7 @@ async def async_setup_entry(
         resources = {r.classifier: r for r in entity.resources}
         cost = has_cost(entry, pairing, resources)
         sensors.extend(
-            (GlowHalfHourSensor if description.key == "last_half_hour" else GlowSensor)(
+            SENSOR_CLASSES.get(description.key, GlowSensor)(
                 entry, entity, pairing, usage, description
             )
             for description in SENSORS
@@ -304,3 +304,29 @@ class GlowHalfHourSensor(GlowSensor):
                 for r in summary.half_hours
             ],
         }
+
+
+class GlowLatestSensor(GlowSensor):
+    """When the newest data ended, and whether anything before it is missing.
+
+    Data arrives in batches and not always in order, so the newest half hour
+    can be in while earlier ones are still to come. The attributes say how
+    many of the 24 hours before it are missing and where the first gap is.
+    """
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        summary = self.summary
+        if summary is None or not summary.half_hours:
+            return None
+        missing = summary.missing_half_hours
+        return {
+            "missing_half_hours": len(missing),
+            "first_missing": dt_util.as_local(missing[0]).isoformat() if missing else None,
+        }
+
+
+SENSOR_CLASSES: dict[str, type[GlowSensor]] = {
+    "last_half_hour": GlowHalfHourSensor,
+    "latest_data": GlowLatestSensor,
+}

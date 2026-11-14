@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.5
+
+- The last 7 days are now re-read on every poll (it was 3), so readings that
+  arrive very late are still filled in. This needs no extra requests.
+- A meter whose data Glowmarkt refuses is tried again once a day. After you
+  renew consent in the Bright app it comes back by itself, with no reload.
+- The "latest data" sensor has two new attributes: `missing_half_hours` (how
+  many of the 24 hours before the newest reading haven't arrived) and
+  `first_missing` (when the first gap is).
+
 ## 0.1.4
 
 From a review of the whole integration. No new features.

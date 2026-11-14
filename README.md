@@ -5,7 +5,7 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app) and puts
 correct half-hourly electricity and gas usage and cost into the Energy
 dashboard, even when the data reaches Glowmarkt hours late.
 
-> **Status: 0.1.4, early days.** It works on the author's own account and
+> **Status: 0.1.5, early days.** It works on the author's own account and
 > is covered by tests, but it is young: run it alongside your current Glow
 > integration for a while before you rely on it.
 
@@ -15,7 +15,7 @@ dashboard, even when the data reaches Glowmarkt hours late.
   export (if your account has an export feed) and gas, written as hourly
   statistics at the hour the energy was used, back-filled to the first
   reading Glowmarkt holds.
-- **Late data filled in:** the last 3 days are re-read every half hour, so
+- **Late data filled in:** the last 7 days are re-read every half hour, so
   readings that reach Glowmarkt hours late are slotted in and the totals
   corrected.
 - **Cost in £:** including the daily standing charge, from Glowmarkt or from
@@ -67,8 +67,8 @@ dashboard, even when the data reaches Glowmarkt hours late.
   hour" sensor carries the last 24 hours of half hours for charts.
 - **Permission runs out.** Glowmarkt can read your meter only while your
   consent is valid; renew it in the Bright app when warned. A property whose
-  data Glowmarkt refuses (for example an old address) is skipped until the
-  integration is reloaded or Home Assistant restarts.
+  data Glowmarkt refuses (for example an old address) is skipped and tried
+  again once a day (or at once if you reload the integration).
 - **Glowmarkt's own cost can be wrong.** Its half-hourly cost leaves out the
   standing charge, may use the wrong tariff, and applies two-rate times on
   UTC, so they are an hour out during British Summer Time. Enter your tariff
@@ -151,7 +151,7 @@ every half hour (:07 and :37):
 | Glow gas cost | GBP |
 
 Each hour is written when both of its half hours have arrived, at the hour the
-energy was used. The last 3 days are re-read on every poll, so data that turns
+energy was used. The last 7 days are re-read on every poll, so data that turns
 up late is slotted in and the running totals after it are corrected.
 
 On each half hour (at a random moment in the first two minutes, as Glowmarkt
@@ -205,7 +205,7 @@ Each property's device has, for each meter:
 | *Meter* unit rate | £/kWh now: your tariff if entered, otherwise Glowmarkt's |
 | *Meter* standing charge | £ per day |
 | *Meter* last half hour | kWh in the newest half hour, with the last 24 hours of half hours as a `readings` attribute for charts |
-| *Meter* latest data | When the newest half hour Glowmarkt holds ended |
+| *Meter* latest data | When the newest half hour Glowmarkt holds ended. Its attributes say how many half hours in the 24 hours before that are still missing, and when the first gap is |
 | *Meter* no new data | On when the newest data is more than a day old |
 | *Meter* meter reading (estimated) | Electricity only: a reading you enter plus the usage since |
 

@@ -8,7 +8,7 @@ needs.
 How it works, each poll:
 
 1. For each resource, start from the hour after the last stored statistic, or
-   3 days ago, whichever is earlier (late data and gaps that fill in later are
+   7 days ago, whichever is earlier (late data and gaps that fill in later are
    re-read). With no stored statistics, start from the first reading Glowmarkt
    holds: this is the back-fill.
 2. Fetch half-hourly readings up to "now" (rounded down to the half hour, so a
@@ -101,7 +101,12 @@ _LOGGER = logging.getLogger(__name__)
 
 HOUR = timedelta(hours=1)
 HALF_HOUR = timedelta(minutes=30)
-REREAD = timedelta(days=3)
+# Re-read this far back on every poll, to pick up readings that arrive late.
+# With the move back to local midnight that is at most 8 days, which still
+# fits in one request (the half-hourly limit is 10 days).
+REREAD = timedelta(days=7)
+# Ask again this often for a meter whose data Glowmarkt refuses.
+REFUSED_RETRY = timedelta(days=1)
 GLOW_TARIFF_REFRESH = timedelta(hours=6)
 CONSENT_REFRESH = timedelta(days=1)
 # Warn this long before Glowmarkt's permission to read a meter runs out.
@@ -200,6 +205,11 @@ class MeterSummary:
         if self.glow_tariff is not None:
             return self.glow_tariff.standing_charge
         return None
+
+    @property
+    def missing_half_hours(self) -> list[datetime]:
+        """Half hours in the last 24 that haven't arrived, oldest first."""
+        return [r.start for r in self.half_hours if r.value is None]
 
     def is_stale(self, now: datetime) -> bool | None:
         """True when the newest reading is more than a day old."""
@@ -313,9 +323,10 @@ class StatisticsImporter:
         self.meter_readings = meter_readings
         self.chunk_pause = chunk_pause
         self._lock = asyncio.Lock()
-        # Resources whose data Glowmarkt refuses (meter consent lapsed). Skipped
-        # until the integration is reloaded, to avoid a login attempt every poll.
-        self.refused: set[str] = set()
+        # Resources whose data Glowmarkt refuses (meter consent lapsed), and
+        # when each was last tried. They are skipped and tried again once a
+        # day, to avoid a login attempt every poll.
+        self.refused: dict[str, datetime] = {}
         self.last_success: datetime | None = None
         # Latest daily cost comparison per meter (for diagnostics).
         self.cost_checks: dict[str, list[DayCheck]] = {}
@@ -384,7 +395,8 @@ class StatisticsImporter:
                     _LOGGER.debug("Glowmarkt catch-up request failed: %s", err)
 
     async def _import_all(self) -> None:
-        end = floor_half_hour(dt_util.utcnow())
+        now = dt_util.utcnow()
+        end = floor_half_hour(now)
         # A meter whose request fails mustn't stop the others being read. The
         # first failure is raised at the end, so the pass still counts as failed.
         failed: GlowmarktError | None = None
@@ -392,7 +404,10 @@ class StatisticsImporter:
             by_classifier = {r.classifier: r for r in entity.resources}
             for pairing in PAIRINGS:
                 usage = by_classifier.get(pairing.usage_classifier)
-                if usage is None or usage.resource_id in self.refused:
+                if usage is None:
+                    continue
+                refused_at = self.refused.get(usage.resource_id)
+                if refused_at is not None and now - refused_at < REFUSED_RETRY:
                     continue
                 cost = (
                     by_classifier.get(pairing.cost_classifier) if pairing.cost_classifier else None
@@ -400,18 +415,22 @@ class StatisticsImporter:
                 try:
                     await self._import_pair(entity, pairing, usage, cost, end)
                 except GlowmarktConsentError:
-                    _LOGGER.warning(
+                    # Warn the first time only; the daily retries are quiet.
+                    _LOGGER.log(
+                        logging.WARNING if refused_at is None else logging.DEBUG,
                         "Glowmarkt refuses data for %s %s; the meter's data consent "
-                        "has probably expired. Skipping it until the integration is reloaded",
+                        "has probably expired. Skipping it and trying again once a day",
                         entity.name or "a property",
                         pairing.usage.label,
                     )
-                    self.refused.add(usage.resource_id)
+                    self.refused[usage.resource_id] = now
                     self.summaries.pop((entity.ve_id, pairing.usage.key), None)
                 except (GlowmarktConnectionError, GlowmarktRequestError) as err:
                     _LOGGER.debug("Import of %s failed: %s", pairing.usage.label, err)
                     failed = failed or err
                 else:
+                    if self.refused.pop(usage.resource_id, None) is not None:
+                        _LOGGER.info("Glowmarkt is sharing %s data again", pairing.usage.label)
                     self._check_stale(entity, pairing)
             self._check_refused(entity)
         await self._check_consents()
@@ -705,7 +724,7 @@ class StatisticsImporter:
         oldest_last = min(last for last in last_starts if last is not None)
         reread_from = floor_hour(end - REREAD)
         if oldest_last + HOUR < reread_from:
-            # We are more than 3 days behind. Usually that means the meter has
+            # We are more than 7 days behind. Usually that means the meter has
             # stopped sending data (gas since September on one test account), so
             # ask Glowmarkt for its newest reading before re-fetching weeks of
             # empty history every poll.
