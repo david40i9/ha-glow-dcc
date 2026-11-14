@@ -325,6 +325,10 @@ class StatisticsImporter:
         self._glow_tariff: dict[str, tuple[datetime, Tariff | None]] = {}
         # What the sensors show, per (property ID, meter key).
         self.summaries: dict[tuple[str, str], MeterSummary] = {}
+        # What was last written per statistic: (window start, total before it,
+        # hours). Most polls bring nothing new, so the same rows needn't be
+        # sent to the database again.
+        self._written: dict[str, tuple[datetime, float, dict[datetime, float]]] = {}
         self._consents_checked: datetime | None = None
 
     def cost_statistic_ids(self) -> list[str]:
@@ -381,6 +385,9 @@ class StatisticsImporter:
 
     async def _import_all(self) -> None:
         end = floor_half_hour(dt_util.utcnow())
+        # A meter whose request fails mustn't stop the others being read. The
+        # first failure is raised at the end, so the pass still counts as failed.
+        failed: GlowmarktError | None = None
         for entity in self.entities:
             by_classifier = {r.classifier: r for r in entity.resources}
             for pairing in PAIRINGS:
@@ -401,10 +408,15 @@ class StatisticsImporter:
                     )
                     self.refused.add(usage.resource_id)
                     self.summaries.pop((entity.ve_id, pairing.usage.key), None)
+                except (GlowmarktConnectionError, GlowmarktRequestError) as err:
+                    _LOGGER.debug("Import of %s failed: %s", pairing.usage.label, err)
+                    failed = failed or err
                 else:
                     self._check_stale(entity, pairing)
             self._check_refused(entity)
         await self._check_consents()
+        if failed is not None:
+            raise failed
 
     async def _import_pair(
         self,
@@ -700,7 +712,9 @@ class StatisticsImporter:
             newest = await self.client.get_last_time(usage.resource_id)
             if newest is not None:
                 summary.latest = newest + HALF_HOUR
-            if newest is not None and floor_hour(newest) <= oldest_last:
+            # A new hour needs both halves, so the newest half hour must start
+            # later than the first half of the hour after the last one stored.
+            if newest is not None and newest <= oldest_last + HOUR:
                 return None
         return min(reread_from, oldest_last + HOUR)
 
@@ -717,6 +731,9 @@ class StatisticsImporter:
             return None
         sid = statistic_id(series, resource.resource_id)
         base = await self._sum_before(sid, start)
+        if self._written.get(sid) == (start, base, hours):
+            return base
+        self._written[sid] = (start, base, hours)
         rows = build_rows(hours, base)
         async_add_external_statistics(
             self.hass, metadata(series, resource.resource_id, entity.name), rows
