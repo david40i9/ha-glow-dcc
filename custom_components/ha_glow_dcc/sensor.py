@@ -48,7 +48,8 @@ class GlowSensorDescription(SensorEntityDescription):
 
     value: Callable[[MeterSummary, datetime], float | datetime | None]
     needs_cost: bool = False
-    # Rates change on the half hour, so re-check them then.
+    # Rates change on the half hour and "today" changes at midnight, so
+    # re-check those then, not only when an import finishes.
     half_hourly: bool = False
 
 
@@ -74,6 +75,7 @@ def _pounds(pence: float | None) -> float | None:
 SENSORS: tuple[GlowSensorDescription, ...] = (
     GlowSensorDescription(
         key="usage_today",
+        half_hourly=True,
         translation_key="usage_today",
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
@@ -82,6 +84,7 @@ SENSORS: tuple[GlowSensorDescription, ...] = (
     ),
     GlowSensorDescription(
         key="usage_yesterday",
+        half_hourly=True,
         translation_key="usage_yesterday",
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
@@ -90,6 +93,7 @@ SENSORS: tuple[GlowSensorDescription, ...] = (
     ),
     GlowSensorDescription(
         key="cost_today",
+        half_hourly=True,
         translation_key="cost_today",
         device_class=SensorDeviceClass.MONETARY,
         native_unit_of_measurement=CURRENCY,
@@ -99,6 +103,7 @@ SENSORS: tuple[GlowSensorDescription, ...] = (
     ),
     GlowSensorDescription(
         key="cost_yesterday",
+        half_hourly=True,
         translation_key="cost_yesterday",
         device_class=SensorDeviceClass.MONETARY,
         native_unit_of_measurement=CURRENCY,

@@ -5,7 +5,7 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app) and puts
 correct half-hourly electricity and gas usage and cost into the Energy
 dashboard, even when the data reaches Glowmarkt hours late.
 
-> **Status: 0.1.3, early days.** It works on the author's own account and
+> **Status: 0.1.4, early days.** It works on the author's own account and
 > is covered by tests, but it is young: run it alongside your current Glow
 > integration for a while before you rely on it.
 

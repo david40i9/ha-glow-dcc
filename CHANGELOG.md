@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.4
+
+From a review of the whole integration. No new features.
+
+- Less database work: a poll that brings no new readings no longer rewrites
+  the last few days of statistics.
+- If one meter's request to Glowmarkt fails, the other meters are still
+  imported. Before, one failure stopped the whole pass.
+- "Today" and "yesterday" sensors now roll over at midnight, not at the first
+  import after it.
+- A meter that has gone quiet is no longer re-fetched from its last reading
+  when only half of the next hour has arrived.
+
 ## 0.1.3
 
 - On each half hour the integration now asks Glowmarkt to fetch the newest
