@@ -25,6 +25,7 @@ from custom_components.ha_glow_dcc.api import Reading
 from custom_components.ha_glow_dcc.const import DOMAIN
 from custom_components.ha_glow_dcc.statistics import (
     PAIRINGS,
+    MeterSummary,
     build_rows,
     complete_hours,
     floor_half_hour,
@@ -112,6 +113,15 @@ def test_last_day_of_half_hours_keeps_gaps() -> None:
     assert day[-2] == Reading(start + timedelta(minutes=30), None)
     assert day[0].start == start + timedelta(hours=1) - timedelta(minutes=30 * 47)
     assert last_day_of_half_hours([Reading(start, None)]) == []
+
+
+def test_missing_half_hours_lists_the_gaps() -> None:
+    start = datetime(2026, 11, 4, 0, 0, tzinfo=UTC)
+    readings = [Reading(start + timedelta(minutes=30 * i), 1.0) for i in range(48)]
+    readings[5] = Reading(readings[5].start, None)
+    readings[9] = Reading(readings[9].start, None)
+    summary = MeterSummary(half_hours=last_day_of_half_hours(readings))
+    assert summary.missing_half_hours == [readings[5].start, readings[9].start]
 
 
 def test_build_rows_running_total() -> None:
@@ -288,6 +298,49 @@ async def test_one_meter_failing_does_not_stop_the_others(
     assert await _stats(hass, ELEC_SID) == []
     # The pass still counts as failed, so the next poll tries electricity again.
     assert entry.runtime_data.importer.last_success is None
+
+
+async def test_hour_arriving_five_days_late_is_still_filled_in(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(datetime(2026, 11, 8, 13, 10, tzinfo=UTC))
+    first = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    gap = _half_hours(first, [1, 1, None, None, 3, 3])
+    _mock_glow(aioclient_mock, gap, _half_hours(first, [10] * 6), first=first)
+    entry = await _setup(hass)
+    assert [r["sum"] for r in await _stats(hass, ELEC_SID)] == [2, 8]
+
+    aioclient_mock.clear_requests()
+    filled = _half_hours(first, [1, 1, 2, 2, 3, 3])
+    _mock_glow(aioclient_mock, filled, _half_hours(first, [10] * 6), first=first)
+    await entry.runtime_data.importer.async_update()
+    await async_wait_recording_done(hass)
+    assert [r["sum"] for r in await _stats(hass, ELEC_SID)] == [2, 6, 12]
+
+
+async def test_refused_meter_is_tried_again_a_day_later(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(datetime(2026, 11, 3, 13, 10, tzinfo=UTC))
+    one_property = load_fixture("virtualentity.json")[:1]
+    mock_account(aioclient_mock, entities=one_property)
+    aioclient_mock.get(FIRST_TIME, status=401)
+    entry = await _setup(hass)
+    importer = entry.runtime_data.importer
+    assert ELEC in importer.refused
+
+    # Consent is renewed in the Bright app. A day later the meter is read again.
+    freezer.move_to(datetime(2026, 11, 4, 13, 40, tzinfo=UTC))
+    aioclient_mock.clear_requests()
+    first = datetime(2026, 11, 4, 10, tzinfo=UTC)
+    _mock_glow(
+        aioclient_mock, _half_hours(first, [1] * 4), _half_hours(first, [10] * 4), first=first
+    )
+    await importer.async_update()
+    await async_wait_recording_done(hass)
+    assert ELEC not in importer.refused
+    assert [r["sum"] for r in await _stats(hass, ELEC_SID)] == [2, 4]
+    assert not [i for i in _issue_ids(hass) if i.startswith("data_refused_")]
 
 
 async def test_lapsed_consent_is_skipped_not_retried(

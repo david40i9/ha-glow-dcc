@@ -87,6 +87,10 @@ async def test_sensors_with_glowmarkt_tariff(
     assert _value(hass, f"{ELEC}_cost_yesterday") == pytest.approx(48 * 0.0666 + 0.5105)
     assert _value(hass, f"{ELEC}_cost_today") == pytest.approx(20 * 0.0666 + 0.5105)
     assert _value(hass, f"{ELEC}_unit_rate") == pytest.approx(0.0666)
+    # Nothing is missing in the 24 hours up to the newest reading.
+    latest = hass.states.get(f"{ELEC}_latest_data")
+    assert latest.attributes["missing_half_hours"] == 0
+    assert latest.attributes["first_missing"] is None
     assert _value(hass, f"{ELEC}_standing_charge") == pytest.approx(0.5105)
     assert hass.states.get(f"{ELEC}_unit_rate").attributes["unit_of_measurement"] == "GBP/kWh"
     assert hass.states.get(f"{ELEC}_latest_data").state == "2026-11-04T10:00:00+00:00"

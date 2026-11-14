@@ -99,7 +99,7 @@
     },
     "data_refused": {
       "title": "Glowmarkt refuses data for {property}",
-      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app, then reload Glow DCC (Settings → Devices & services → Glow DCC → ⋮ → Reload). If you have moved, you can ignore this warning."
+      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app. Glow DCC tries again once a day, or straight away if you reload it (Settings → Devices & services → Glow DCC → ⋮ → Reload). If you have moved, you can ignore this warning."
     },
     "consent_expiring": {
       "title": "Glowmarkt's access to your meter data ends soon",
