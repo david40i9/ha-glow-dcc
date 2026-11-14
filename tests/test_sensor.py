@@ -62,6 +62,20 @@ def _issue_ids(hass: HomeAssistant) -> list[str]:
     return [issue_id for (domain, issue_id) in ir.async_get(hass).issues if domain == DOMAIN]
 
 
+async def test_today_rolls_over_at_midnight_before_the_next_import(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    await _setup(hass, aioclient_mock, freezer)
+    assert _value(hass, f"{ELEC}_today") == pytest.approx(20)
+
+    freezer.move_to(datetime(2026, 11, 5, 0, 0, 1, tzinfo=UTC))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    # 4 Nov is now yesterday. Data was arriving, so nothing yet today is 0.
+    assert _value(hass, f"{ELEC}_yesterday") == pytest.approx(20)
+    assert _value(hass, f"{ELEC}_today") == 0
+
+
 async def test_sensors_with_glowmarkt_tariff(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
 ) -> None:

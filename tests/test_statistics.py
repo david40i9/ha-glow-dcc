@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -36,6 +37,9 @@ from .helpers import ACCOUNT_ID, BASE, FIRST_TIME, mock_account
 
 ELEC = "00000000-0000-4000-8000-000000000004"
 ELEC_COST = "00000000-0000-4000-8000-000000000002"
+GAS = "00000000-0000-4000-8000-000000000008"
+GAS_COST = "00000000-0000-4000-8000-000000000006"
+STATISTICS = "custom_components.ha_glow_dcc.statistics"
 ELEC_SID = statistic_id(PAIRINGS[0].usage, ELEC)
 COST_SID = statistic_id(PAIRINGS[0].cost, ELEC_COST)  # type: ignore[arg-type]
 NOW = datetime(2026, 11, 5, 10, 20, tzinfo=UTC)
@@ -231,6 +235,61 @@ async def test_late_hour_fills_in_and_totals_are_corrected(
     assert [r["sum"] for r in cost] == pytest.approx([0.2, 0.4, 0.6])
 
 
+async def test_poll_with_nothing_new_writes_nothing(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    """The same readings again aren't sent to the database a second time."""
+    freezer.move_to(datetime(2026, 11, 3, 13, 10, tzinfo=UTC))
+    first = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    _mock_glow(
+        aioclient_mock, _half_hours(first, [1] * 4), _half_hours(first, [10] * 4), first=first
+    )
+    entry = await _setup(hass)
+    importer = entry.runtime_data.importer
+    # The first ordinary poll re-reads from 3 days back, a different window
+    # from the back-fill, so it writes once more.
+    await importer.async_update()
+
+    with patch(f"{STATISTICS}.async_add_external_statistics") as write:
+        await importer.async_update()
+        assert write.call_count == 0
+
+        # A new hour arrives: both statistics are written again.
+        aioclient_mock.clear_requests()
+        _mock_glow(
+            aioclient_mock, _half_hours(first, [1] * 6), _half_hours(first, [10] * 6), first=first
+        )
+        await importer.async_update()
+        assert write.call_count == 2
+
+
+async def test_one_meter_failing_does_not_stop_the_others(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(datetime(2026, 11, 3, 13, 10, tzinfo=UTC))
+    first = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    one_property = load_fixture("virtualentity.json")[:1]
+    mock_account(aioclient_mock, entities=one_property)
+    # Electricity is down; gas answers.
+    aioclient_mock.get(f"{BASE}/resource/{ELEC}/first-time", status=503)
+    aioclient_mock.get(
+        f"{BASE}/resource/{GAS}/first-time", json={"data": {"firstTs": int(first.timestamp())}}
+    )
+    aioclient_mock.get(re.compile(rf"/resource/{GAS}/readings"), json=_half_hours(first, [2] * 4))
+    aioclient_mock.get(
+        re.compile(rf"/resource/{GAS_COST}/readings"), json=_half_hours(first, [5] * 4)
+    )
+    aioclient_mock.get(f"{BASE}/resource/{GAS_COST}/tariff", json={"data": []})
+    aioclient_mock.get(f"{BASE}/resource/{GAS_COST}/tariff-list", json={"data": []})
+    entry = await _setup(hass)
+
+    gas = await _stats(hass, statistic_id(PAIRINGS[2].usage, GAS))
+    assert [r["sum"] for r in gas] == [4, 8]
+    assert await _stats(hass, ELEC_SID) == []
+    # The pass still counts as failed, so the next poll tries electricity again.
+    assert entry.runtime_data.importer.last_success is None
+
+
 async def test_lapsed_consent_is_skipped_not_retried(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -327,6 +386,20 @@ async def test_stale_meter_is_not_refetched_every_poll(
     paths = [url.path for _m, url, _d, _h in aioclient_mock.mock_calls]
     assert any(p.endswith("/last-time") for p in paths)
     assert not any(p.endswith("/readings") for p in paths)
+
+    # Half of the next hour turning up isn't enough to write an hour, so
+    # that doesn't start a re-fetch either.
+    aioclient_mock.clear_requests()
+    half = int(datetime(2026, 11, 3, 13, 0, tzinfo=UTC).timestamp())
+    aioclient_mock.get(f"{BASE}/resource/{ELEC}/last-time", json={"data": {"lastTs": half}})
+    aioclient_mock.get(FIRST_TIME, json={"data": {}})
+    await entry.runtime_data.importer.async_update()
+    paths = [url.path for _m, url, _d, _h in aioclient_mock.mock_calls]
+    assert not any(p.endswith("/readings") for p in paths)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/resource/{ELEC}/last-time", json={"data": {"lastTs": last_ts}})
+    aioclient_mock.get(FIRST_TIME, json={"data": {}})
+    await entry.runtime_data.importer.async_update()
 
     # ...and it is reported: a Repairs warning and the "no new data" sensor.
     await hass.async_block_till_done()
