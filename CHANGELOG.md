@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.6
+
+- Fixed: entering a new password when Glowmarkt asks you to log in again no
+  longer clears and rebuilds your cost history. Only changing your tariff or
+  cost source does that now. (The password change counted as a settings
+  change, so it wiped the cost statistics and re-fetched them from the start,
+  and reloaded the integration a second time.) Usage history was never
+  affected.
+
 ## 0.1.5
 
 - The last 7 days are now re-read on every poll (it was 3), so readings that
