@@ -11,9 +11,9 @@ whether data has stopped arriving; warnings go to Settings → Repairs.
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 import probatio as vol
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
@@ -27,12 +27,12 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import service
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_change
-from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.typing import ConfigType
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
 from .const import DOMAIN, SUPPORTED_CLASSIFIERS
 from .meter_reading import MeterReadingStore
+from .reprice import RepriceStore
 from .statistics import StatisticsImporter
 
 # Ask Glowmarkt to fetch new readings on each half hour, then poll a few
@@ -107,7 +107,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
 
     meter_readings = MeterReadingStore(hass, entry.entry_id)
     await meter_readings.async_load()
-    importer = StatisticsImporter(hass, entry, client, entities, meter_readings)
+    reprice = RepriceStore(hass, entry.entry_id)
+    await reprice.async_load()
+    importer = StatisticsImporter(hass, entry, client, entities, meter_readings, reprice)
     entry.runtime_data = GlowRuntimeData(
         client=client,
         virtual_entities=entities,
@@ -143,34 +145,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     entry.async_on_unload(
         async_track_time_change(hass, _catchup, minute=list(CATCHUP_MINUTES), second=0)
     )
-    # Only a change to the options (tariff, cost source) rebuilds the cost
-    # history. A new password (re-login) changes the entry's data, which also
-    # fires the update listeners, and must leave the history alone.
+    # Only a change to the options (tariff, cost source) matters. A new password
+    # (re-login) changes the entry's data, which also fires the update
+    # listeners, and must leave the cost history alone.
     options_now = dict(entry.options)
 
     async def _on_entry_updated(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
         if dict(entry.options) != options_now:
-            await _async_options_updated(hass, entry)
+            await _async_options_updated(hass, entry, options_now)
 
     entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     return True
 
 
-async def _async_options_updated(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
-    """Tariff or cost source changed: rebuild the cost history, then reload.
+async def _async_options_updated(
+    hass: HomeAssistant, entry: GlowConfigEntry, old_options: dict[str, Any]
+) -> None:
+    """Tariff or cost source changed: arrange the cost history it affects, then reload.
 
-    The cost statistics are cleared so the next import back-fills them, priced
-    with the new settings, from the first reading Glowmarkt holds.
+    Only the days priced differently by the change are priced again; the
+    importer does that on its first pass after the reload.
     """
-    cost_ids = entry.runtime_data.importer.cost_statistic_ids()
-    if cost_ids:
-        done: asyncio.Future[None] = hass.loop.create_future()
-
-        def _on_done() -> None:  # called from the recorder thread
-            hass.loop.call_soon_threadsafe(done.set_result, None)
-
-        get_instance(hass).async_clear_statistics(cost_ids, on_done=_on_done)
-        await done
+    await entry.runtime_data.importer.async_options_changed(old_options, entry.options)
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -182,6 +178,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> boo
 async def async_remove_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
     """Clear this account's warnings and saved meter readings when it is deleted."""
     await MeterReadingStore(hass, entry.entry_id).async_remove()
+    await RepriceStore(hass, entry.entry_id).async_remove()
     registry = ir.async_get(hass)
     for domain, issue_id in list(registry.issues):
         if domain == DOMAIN and entry.entry_id in issue_id:

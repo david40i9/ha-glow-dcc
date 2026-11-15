@@ -10,12 +10,14 @@ import pytest
 from custom_components.ha_glow_dcc.api import Reading
 from custom_components.ha_glow_dcc.tariff import (
     DayCheck,
+    Reprice,
     TariffPeriod,
     add_standing_charges,
     compare_days,
     complete_local_days,
     period_for,
     periods_from_options,
+    reprice_plan,
     tariff_cost_hours,
 )
 
@@ -161,3 +163,55 @@ def test_compare_days_only_uses_complete_days() -> None:
     assert [(c.day, round(c.glow_gbp, 2), round(c.tariff_gbp, 2)) for c in checks] == [
         (date(2026, 11, 3), 2.4, 4.8)
     ]
+
+
+# ----------------------------------------------- does a change touch the past?
+
+TODAY = date(2026, 11, 15)
+
+
+def _options(*periods: TariffPeriod, source: str | None = None) -> dict:
+    options: dict = {"tariffs": {"electricity_import": [p.to_dict() for p in periods]}}
+    if source:
+        options["cost_source"] = {"electricity_import": source}
+    return options
+
+
+def _plan(old: dict, new: dict, *, glow_cost: bool = True) -> Reprice:
+    return reprice_plan(old, new, "electricity_import", TODAY, glow_cost=glow_cost)
+
+
+def test_a_future_price_change_leaves_the_past_alone() -> None:
+    rise = TariffPeriod(start=date(2027, 4, 1), standing_charge=55.0, unit_rate=33.0)
+    assert _plan(_options(TWO_RATE), _options(TWO_RATE, rise)) == Reprice()
+    edited = TariffPeriod(start=date(2027, 4, 1), standing_charge=56.0, unit_rate=34.0)
+    assert _plan(_options(TWO_RATE, rise), _options(TWO_RATE, edited)) == Reprice()
+    assert _plan(_options(TWO_RATE, rise), _options(TWO_RATE)) == Reprice()
+
+
+def test_editing_a_started_period_reprices_from_its_start() -> None:
+    later = TariffPeriod(start=date(2026, 6, 1), standing_charge=50.0, unit_rate=28.0)
+    edited = TariffPeriod(start=later.start, standing_charge=50.0, unit_rate=30.0)
+    plan = _plan(_options(TWO_RATE, later), _options(TWO_RATE, edited), glow_cost=False)
+    assert plan == Reprice(since=later.start)
+
+
+def test_a_new_period_in_the_past_reprices_from_its_start() -> None:
+    new = TariffPeriod(start=date(2026, 10, 1), standing_charge=50.0, unit_rate=28.0)
+    plan = _plan(_options(TWO_RATE), _options(TWO_RATE, new), glow_cost=False)
+    assert plan == Reprice(since=new.start)
+
+
+def test_a_different_cost_source_reprices_the_past() -> None:
+    # Pricing everything from a tariff that starts later would leave the days
+    # before it with no cost, so that meter's history is built again.
+    assert _plan(_options(TWO_RATE), _options(TWO_RATE, source="tariff")).clear
+    same = _options(TWO_RATE, source="tariff")
+    assert _plan(same, _options(TWO_RATE, source="tariff")) == Reprice()
+
+
+def test_a_change_that_would_leave_gaps_clears() -> None:
+    # Dropping the first period with no Glowmarkt cost to fall back on.
+    later = TariffPeriod(start=date(2026, 6, 1), standing_charge=50.0, unit_rate=28.0)
+    plan = _plan(_options(TWO_RATE, later), _options(later), glow_cost=False)
+    assert plan.clear

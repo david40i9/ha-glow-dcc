@@ -252,3 +252,23 @@ async def test_cost_source_and_remove_tariff(hass: HomeAssistant) -> None:
     assert entry.options["tariffs"] == {}
     # Without a tariff, that meter falls back to Glowmarkt's cost.
     assert entry.options["cost_source"] == {"gas": "glow"}
+
+
+async def test_a_change_to_past_days_asks_what_to_do(hass: HomeAssistant) -> None:
+    from unittest.mock import MagicMock
+
+    entry = _loaded_entry(hass)
+    importer = MagicMock()
+    importer.would_reprice.return_value = True
+    entry.runtime_data = MagicMock(importer=importer)
+
+    flow_id = await _open(hass, entry, "add_tariff")
+    result = await hass.config_entries.options.async_configure(flow_id, TWO_RATE_INPUT)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reprice"
+    assert "tariffs" not in entry.options  # nothing saved until you choose
+
+    result = await hass.config_entries.options.async_configure(flow_id, {"mode": "keep"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert importer.reprice_mode == "keep"
+    assert "electricity_import" in entry.options["tariffs"]

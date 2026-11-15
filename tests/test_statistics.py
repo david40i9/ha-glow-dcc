@@ -26,6 +26,7 @@ from custom_components.ha_glow_dcc.const import DOMAIN
 from custom_components.ha_glow_dcc.statistics import (
     PAIRINGS,
     MeterSummary,
+    StatisticsImporter,
     build_rows,
     complete_hours,
     floor_half_hour,
@@ -561,6 +562,32 @@ async def test_changing_the_tariff_rebuilds_cost_history(
     assert usage[-1]["sum"] == pytest.approx(48.0)
 
 
+async def test_a_future_price_change_keeps_the_cost_history(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_options(hass, aioclient_mock, freezer, TARIFF)
+    cost_before = await _stats(hass, COST_SID)
+    assert cost_before
+
+    rise = {**TARIFF["tariffs"]["electricity_import"][0], "start": "2027-04-01", "unit_rate": 33.0}
+    with patch.object(StatisticsImporter, "_clear_statistics") as recorder:
+        hass.config_entries.async_update_entry(
+            entry,
+            options={
+                "tariffs": {"electricity_import": [*TARIFF["tariffs"]["electricity_import"], rise]}
+            },
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        recorder.assert_not_called()
+    await async_wait_recording_done(hass)
+    assert await _stats(hass, COST_SID) == cost_before
+    # The new period is in use: the entry was reloaded with it.
+    periods = entry.runtime_data.importer.summaries[
+        next(iter(entry.runtime_data.importer.summaries))
+    ].periods
+    assert [p.start.isoformat() for p in periods] == ["2026-01-01", "2027-04-01"]
+
+
 async def test_new_password_does_not_rebuild_cost_history(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -569,14 +596,12 @@ async def test_new_password_does_not_rebuild_cost_history(
     cost_before = await _stats(hass, COST_SID)
     assert cost_before
 
-    with patch("custom_components.ha_glow_dcc.get_instance") as recorder:
-        # If it did try to clear the history, finish at once instead of hanging.
-        recorder.return_value.async_clear_statistics.side_effect = lambda _ids, on_done: on_done()
+    with patch.object(StatisticsImporter, "_clear_statistics") as recorder:
         hass.config_entries.async_update_entry(
             entry, data={**entry.data, CONF_PASSWORD: "a-new-password"}
         )
         await hass.async_block_till_done(wait_background_tasks=True)
-        recorder.return_value.async_clear_statistics.assert_not_called()
+        recorder.assert_not_called()
     assert entry.data[CONF_PASSWORD] == "a-new-password"
     assert await _stats(hass, COST_SID) == cost_before
 
@@ -604,3 +629,52 @@ async def test_standing_charge_from_glow_when_no_tariff_entered(
     assert by_start[datetime(2026, 10, 19, 23, tzinfo=UTC)] == pytest.approx(2 * 0.0666 + 0.5105)
     # The last hour, 23:00 UTC on the 20th, is already 21 Oct locally: a third charge.
     assert cost[-1]["sum"] == pytest.approx(96 * 0.0666 + 0.5405 + 2 * 0.5105)
+
+
+async def _change_options(
+    hass: HomeAssistant, entry: MockConfigEntry, options: dict[str, Any], mode: str | None
+) -> None:
+    if mode:
+        entry.runtime_data.importer.reprice_mode = mode
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+
+
+async def test_a_started_period_is_repriced_from_its_day_and_earlier_days_kept(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    """Editing a period that started today re-prices from then; nothing is cleared."""
+    entry = await _setup_with_options(hass, aioclient_mock, freezer, TARIFF)
+    store = entry.runtime_data.importer.reprice
+    new_period = {**TARIFF["tariffs"]["electricity_import"][0], "start": "2026-11-03"}
+    with patch.object(StatisticsImporter, "_clear_statistics") as recorder:
+        await _change_options(hass, entry, {"tariffs": {"electricity_import": [new_period]}}, None)
+        recorder.assert_not_called()
+    store = entry.runtime_data.importer.reprice  # the entry was reloaded
+    assert not store._since
+
+
+async def test_choosing_to_keep_the_past_records_nothing(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_options(hass, aioclient_mock, freezer, {})
+    cost_before = await _stats(hass, COST_SID)
+    with patch.object(StatisticsImporter, "_clear_statistics") as recorder:
+        await _change_options(
+            hass, entry, {**TARIFF, "cost_source": {"electricity_import": "glow"}}, "keep"
+        )
+        recorder.assert_not_called()
+    assert entry.runtime_data.importer.reprice_mode is None
+    assert not entry.runtime_data.importer.reprice._since
+    assert cost_before
+
+
+async def test_choosing_rebuild_clears_cost_history(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_options(hass, aioclient_mock, freezer, TARIFF)
+    new_period = {**TARIFF["tariffs"]["electricity_import"][0], "start": "2026-11-03"}
+    with patch.object(StatisticsImporter, "_clear_statistics") as recorder:
+        await _change_options(hass, entry, {"tariffs": {"electricity_import": [new_period]}}, "all")
+        recorder.assert_called_once()
