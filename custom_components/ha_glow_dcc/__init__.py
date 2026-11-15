@@ -143,7 +143,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     entry.async_on_unload(
         async_track_time_change(hass, _catchup, minute=list(CATCHUP_MINUTES), second=0)
     )
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    # Only a change to the options (tariff, cost source) rebuilds the cost
+    # history. A new password (re-login) changes the entry's data, which also
+    # fires the update listeners, and must leave the history alone.
+    options_now = dict(entry.options)
+
+    async def _on_entry_updated(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
+        if dict(entry.options) != options_now:
+            await _async_options_updated(hass, entry)
+
+    entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     return True
 
 
