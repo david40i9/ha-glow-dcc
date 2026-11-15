@@ -561,6 +561,26 @@ async def test_changing_the_tariff_rebuilds_cost_history(
     assert usage[-1]["sum"] == pytest.approx(48.0)
 
 
+async def test_new_password_does_not_rebuild_cost_history(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    """A new password fires the update listeners too, but it isn't a tariff change."""
+    entry = await _setup_with_options(hass, aioclient_mock, freezer, TARIFF)
+    cost_before = await _stats(hass, COST_SID)
+    assert cost_before
+
+    with patch("custom_components.ha_glow_dcc.get_instance") as recorder:
+        # If it did try to clear the history, finish at once instead of hanging.
+        recorder.return_value.async_clear_statistics.side_effect = lambda _ids, on_done: on_done()
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_PASSWORD: "a-new-password"}
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        recorder.return_value.async_clear_statistics.assert_not_called()
+    assert entry.data[CONF_PASSWORD] == "a-new-password"
+    assert await _stats(hass, COST_SID) == cost_before
+
+
 async def test_standing_charge_from_glow_when_no_tariff_entered(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
 ) -> None:
