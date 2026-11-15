@@ -5,7 +5,7 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app) and puts
 correct half-hourly electricity and gas usage and cost into the Energy
 dashboard, even when the data reaches Glowmarkt hours late.
 
-> **Status: 0.1.6, early days.** It works on the author's own account and
+> **Status: 0.1.7, early days.** It works on the author's own account and
 > is covered by tests, but it is young: run it alongside your current Glow
 > integration for a while before you rely on it.
 
@@ -190,8 +190,10 @@ Glowmarkt's own tariff history (its earliest entry is also used for days
 before it). With a tariff entered, your standing charge is added once per day (in the hour
 starting at local midnight), and every complete day Glowmarkt's cost is
 compared with your usage × your tariff. If they differ by more than 5% (or
-10p), a warning appears in **Settings → Repairs**. Saving a change rebuilds the
-cost history from the start.
+10p), a warning appears in **Settings → Repairs**. Saving a change that could
+alter a day that has already happened (a period that has started, or a
+different cost source) rebuilds the cost history from the start. Adding or
+changing a period that starts in the future leaves the history as it is.
 
 ## Sensors
 

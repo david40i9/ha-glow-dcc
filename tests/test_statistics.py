@@ -561,6 +561,33 @@ async def test_changing_the_tariff_rebuilds_cost_history(
     assert usage[-1]["sum"] == pytest.approx(48.0)
 
 
+async def test_a_future_price_change_keeps_the_cost_history(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_options(hass, aioclient_mock, freezer, TARIFF)
+    cost_before = await _stats(hass, COST_SID)
+    assert cost_before
+
+    rise = {**TARIFF["tariffs"]["electricity_import"][0], "start": "2027-04-01", "unit_rate": 33.0}
+    with patch("custom_components.ha_glow_dcc.get_instance") as recorder:
+        recorder.return_value.async_clear_statistics.side_effect = lambda _ids, on_done: on_done()
+        hass.config_entries.async_update_entry(
+            entry,
+            options={
+                "tariffs": {"electricity_import": [*TARIFF["tariffs"]["electricity_import"], rise]}
+            },
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        recorder.return_value.async_clear_statistics.assert_not_called()
+    await async_wait_recording_done(hass)
+    assert await _stats(hass, COST_SID) == cost_before
+    # The new period is in use: the entry was reloaded with it.
+    periods = entry.runtime_data.importer.summaries[
+        next(iter(entry.runtime_data.importer.summaries))
+    ].periods
+    assert [p.start.isoformat() for p in periods] == ["2026-01-01", "2027-04-01"]
+
+
 async def test_new_password_does_not_rebuild_cost_history(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
 ) -> None:

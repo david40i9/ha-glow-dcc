@@ -29,11 +29,13 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
 from .const import DOMAIN, SUPPORTED_CLASSIFIERS
 from .meter_reading import MeterReadingStore
 from .statistics import StatisticsImporter
+from .tariff import changes_the_past
 
 # Ask Glowmarkt to fetch new readings on each half hour, then poll a few
 # minutes later, when they are most likely to have arrived.
@@ -143,26 +145,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     entry.async_on_unload(
         async_track_time_change(hass, _catchup, minute=list(CATCHUP_MINUTES), second=0)
     )
-    # Only a change to the options (tariff, cost source) rebuilds the cost
-    # history. A new password (re-login) changes the entry's data, which also
-    # fires the update listeners, and must leave the history alone.
+    # Only a change to the options (tariff, cost source) reloads the entry. A
+    # new password (re-login) changes the entry's data, which also fires the
+    # update listeners, and must leave the cost history alone.
     options_now = dict(entry.options)
 
     async def _on_entry_updated(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
-        if dict(entry.options) != options_now:
-            await _async_options_updated(hass, entry)
+        if dict(entry.options) == options_now:
+            return
+        today = dt_util.now().date()
+        await _async_options_updated(
+            hass, entry, changes_the_past(options_now, entry.options, today)
+        )
 
     entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     return True
 
 
-async def _async_options_updated(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
-    """Tariff or cost source changed: rebuild the cost history, then reload.
+async def _async_options_updated(
+    hass: HomeAssistant, entry: GlowConfigEntry, reprice_history: bool
+) -> None:
+    """Tariff or cost source changed: reprice the cost history if needed, then reload.
 
-    The cost statistics are cleared so the next import back-fills them, priced
-    with the new settings, from the first reading Glowmarkt holds.
+    When the change could alter how past days are priced, the cost statistics
+    are cleared so the next import back-fills them, priced with the new
+    settings, from the first reading Glowmarkt holds. A price change that
+    starts in the future leaves them alone.
     """
-    cost_ids = entry.runtime_data.importer.cost_statistic_ids()
+    cost_ids = entry.runtime_data.importer.cost_statistic_ids() if reprice_history else []
     if cost_ids:
         done: asyncio.Future[None] = hass.loop.create_future()
 

@@ -12,6 +12,7 @@ from custom_components.ha_glow_dcc.tariff import (
     DayCheck,
     TariffPeriod,
     add_standing_charges,
+    changes_the_past,
     compare_days,
     complete_local_days,
     period_for,
@@ -161,3 +162,45 @@ def test_compare_days_only_uses_complete_days() -> None:
     assert [(c.day, round(c.glow_gbp, 2), round(c.tariff_gbp, 2)) for c in checks] == [
         (date(2026, 11, 3), 2.4, 4.8)
     ]
+
+
+# ----------------------------------------------- does a change touch the past?
+
+TODAY = date(2026, 11, 15)
+
+
+def _options(*periods: TariffPeriod, source: str | None = None) -> dict:
+    options: dict = {"tariffs": {"electricity_import": [p.to_dict() for p in periods]}}
+    if source:
+        options["cost_source"] = {"electricity_import": source}
+    return options
+
+
+def test_a_future_price_change_leaves_the_past_alone() -> None:
+    rise = TariffPeriod(start=date(2027, 4, 1), standing_charge=55.0, unit_rate=33.0)
+    assert not changes_the_past(_options(TWO_RATE), _options(TWO_RATE, rise), TODAY)
+    # Editing or removing a future period doesn't either.
+    edited = TariffPeriod(start=date(2027, 4, 1), standing_charge=56.0, unit_rate=34.0)
+    assert not changes_the_past(_options(TWO_RATE, rise), _options(TWO_RATE, edited), TODAY)
+    assert not changes_the_past(_options(TWO_RATE, rise), _options(TWO_RATE), TODAY)
+
+
+def test_a_change_that_reaches_the_past_reprices_it() -> None:
+    # Editing a period that has already started.
+    cheaper = TariffPeriod(start=TWO_RATE.start, standing_charge=40.0, unit_rate=25.0)
+    assert changes_the_past(_options(TWO_RATE), _options(cheaper), TODAY)
+    # Adding one dated in the past, or starting today.
+    earlier = TariffPeriod(start=date(2026, 10, 1), standing_charge=50.0, unit_rate=28.0)
+    assert changes_the_past(_options(TWO_RATE), _options(earlier, TWO_RATE), TODAY)
+    today_period = TariffPeriod(start=TODAY, standing_charge=50.0, unit_rate=28.0)
+    assert changes_the_past(_options(TWO_RATE), _options(TWO_RATE, today_period), TODAY)
+    # Removing one that has started, or the first tariff for a meter.
+    assert changes_the_past(_options(TWO_RATE), _options(), TODAY)
+    assert changes_the_past({}, _options(TWO_RATE), TODAY)
+
+
+def test_a_different_cost_source_reprices_the_past() -> None:
+    assert changes_the_past(_options(TWO_RATE), _options(TWO_RATE, source="tariff"), TODAY)
+    assert not changes_the_past(
+        _options(TWO_RATE, source="tariff"), _options(TWO_RATE, source="tariff"), TODAY
+    )

@@ -112,6 +112,26 @@ def periods_from_options(options: Mapping[str, Any], series_key: str) -> list[Ta
     return sorted((TariffPeriod.from_dict(item) for item in raw), key=lambda p: p.start)
 
 
+def changes_the_past(old: Mapping[str, Any], new: Mapping[str, Any], today: date) -> bool:
+    """Whether a change of options alters how any day up to today is priced.
+
+    A tariff period that starts after today (a price rise you know is coming)
+    prices no day that has already happened, so adding, editing or removing
+    one leaves the cost history as it is. Anything else (a period that has
+    started, or a different cost source) can change past days, so the history
+    has to be priced again.
+    """
+    if old.get(OPT_COST_SOURCE, {}) != new.get(OPT_COST_SOURCE, {}):
+        return True
+    old_tariffs, new_tariffs = old.get(OPT_TARIFFS, {}), new.get(OPT_TARIFFS, {})
+    for key in set(old_tariffs) | set(new_tariffs):
+        before = {TariffPeriod.from_dict(item) for item in old_tariffs.get(key, [])}
+        after = {TariffPeriod.from_dict(item) for item in new_tariffs.get(key, [])}
+        if any(period.start <= today for period in before ^ after):
+            return True
+    return False
+
+
 def period_for(periods: list[TariffPeriod], day: date) -> TariffPeriod | None:
     """The period in force on a local date (periods sorted oldest first)."""
     found = None

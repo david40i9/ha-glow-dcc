@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.7
+
+- Adding, editing or removing a tariff period that starts in the future (a
+  price rise you know is coming) no longer clears and rebuilds your cost
+  history, because it can't change any day that has already happened. A change
+  that reaches the past (a period that has started, or a different cost
+  source) still prices the history again.
+
 ## 0.1.6
 
 - Fixed: entering a new password when Glowmarkt asks you to log in again no

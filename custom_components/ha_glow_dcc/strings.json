@@ -47,7 +47,7 @@
     "step": {
       "init": {
         "title": "Tariff and cost",
-        "description": "Glowmarkt's half-hourly cost leaves out the standing charge and is often priced from the wrong tariff. Enter your tariff to add the standing charge, check Glowmarkt's cost every day, and optionally price usage from your tariff instead. Saving any change rebuilds the cost history.",
+        "description": "Glowmarkt's half-hourly cost leaves out the standing charge and is often priced from the wrong tariff. Enter your tariff to add the standing charge, check Glowmarkt's cost every day, and optionally price usage from your tariff instead. Saving a change that could alter a day that has already happened rebuilds the cost history; a price change that starts in the future keeps it.",
         "menu_options": {
           "add_tariff": "Add a tariff period",
           "remove_tariff": "Remove tariff periods",
