@@ -2,11 +2,13 @@
 
 ## 0.1.7
 
-- Adding, editing or removing a tariff period that starts in the future (a
-  price rise you know is coming) no longer clears and rebuilds your cost
-  history, because it can't change any day that has already happened. A change
-  that reaches the past (a period that has started, or a different cost
-  source) still prices the history again.
+- Changing your tariff or cost source no longer wipes the cost history. Only
+  the days from the first one that is priced differently are priced again, and
+  earlier days are kept. A price change that starts in the future changes
+  nothing in the past. If a change would affect past days, the settings form
+  asks: re-price from the first affected day (default), only from now on, or
+  rebuild all cost history (for a wrongly entered price). A re-price that is
+  interrupted by a restart carries on afterwards.
 
 ## 0.1.6
 

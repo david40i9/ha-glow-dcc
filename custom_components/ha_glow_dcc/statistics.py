@@ -36,10 +36,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, tzinfo
-from typing import TYPE_CHECKING
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.recorder.models import (
     StatisticData,
@@ -79,11 +79,13 @@ from .const import (
     DOMAIN,
 )
 from .meter_reading import READING_METERS, MeterReadingStore, estimate
+from .reprice import RepriceStore
 from .tariff import (
     OPT_COST_SOURCE,
     SOURCE_GLOW,
     SOURCE_TARIFF,
     DayCheck,
+    Reprice,
     TariffPeriod,
     add_standing_charges,
     compare_days,
@@ -91,6 +93,7 @@ from .tariff import (
     local_midnight,
     period_for,
     periods_from_options,
+    reprice_plan,
     tariff_cost_hours,
 )
 
@@ -105,6 +108,10 @@ HALF_HOUR = timedelta(minutes=30)
 # With the move back to local midnight that is at most 8 days, which still
 # fits in one request (the half-hourly limit is 10 days).
 REREAD = timedelta(days=7)
+# What to do with past cost history when a tariff changes (chosen in the options form).
+REPRICE_FROM = "from"
+REPRICE_KEEP = "keep"
+REPRICE_ALL = "all"
 # Ask again this often for a meter whose data Glowmarkt refuses.
 REFUSED_RETRY = timedelta(days=1)
 GLOW_TARIFF_REFRESH = timedelta(hours=6)
@@ -313,6 +320,7 @@ class StatisticsImporter:
         client: GlowmarktClient,
         entities: list[VirtualEntity],
         meter_readings: MeterReadingStore,
+        reprice: RepriceStore,
         *,
         chunk_pause: float = 1.0,
     ) -> None:
@@ -321,6 +329,9 @@ class StatisticsImporter:
         self.client = client
         self.entities = entities
         self.meter_readings = meter_readings
+        self.reprice = reprice
+        # Set by the options form just before it saves; used once.
+        self.reprice_mode: str | None = None
         self.chunk_pause = chunk_pause
         self._lock = asyncio.Lock()
         # Resources whose data Glowmarkt refuses (meter consent lapsed), and
@@ -354,6 +365,71 @@ class StatisticsImporter:
                 cost = by_classifier.get(pairing.cost_classifier or "")
                 ids.append(statistic_id(pairing.cost, (cost or usage).resource_id))
         return ids
+
+    def _plans(
+        self, old: Mapping[str, Any], new: Mapping[str, Any]
+    ) -> list[tuple[Any, list[tuple[VirtualEntity, Resource, Resource | None]], Reprice]]:
+        today = dt_util.now().date()
+        found = []
+        for pairing in PAIRINGS:
+            if pairing.cost is None:
+                continue
+            owners: list[tuple[VirtualEntity, Resource, Resource | None]] = []
+            for entity in self.entities:
+                by_classifier = {r.classifier: r for r in entity.resources}
+                usage = by_classifier.get(pairing.usage_classifier)
+                if usage is not None:
+                    owners.append((entity, usage, by_classifier.get(pairing.cost_classifier or "")))
+            if not owners:
+                continue
+            plan = reprice_plan(
+                old,
+                new,
+                pairing.usage.key,
+                today,
+                glow_cost=all(cost is not None for _e, _u, cost in owners),
+            )
+            found.append((pairing, owners, plan))
+        return found
+
+    def would_reprice(self, old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+        """True if saving ``new`` would alter the cost of any day already gone."""
+        return any(plan.clear or plan.since for _p, _o, plan in self._plans(old, new))
+
+    async def async_options_changed(self, old: Mapping[str, Any], new: Mapping[str, Any]) -> None:
+        """Your tariff or cost source changed: arrange for the cost history it affects.
+
+        By default only the days from the first one that is priced differently
+        are priced again (the next import does it, from the date kept in
+        storage); earlier days are kept. A change that would leave hours
+        without a cost clears that meter's cost history so it is built again.
+        The options form can instead pick "keep" (leave the past alone) or
+        "all" (clear and rebuild every affected meter's cost history).
+        """
+        mode, self.reprice_mode = self.reprice_mode, None
+        if mode == REPRICE_KEEP:
+            return
+        clear_ids: list[str] = []
+        for pairing, owners, plan in self._plans(old, new):
+            key = pairing.usage.key
+            rebuild = plan.clear or (mode == REPRICE_ALL and plan.since is not None)
+            for entity, usage, cost in owners:
+                if rebuild:
+                    clear_ids.append(statistic_id(pairing.cost, (cost or usage).resource_id))
+                    await self.reprice.async_clear(entity.ve_id, key)
+                elif plan.since is not None:
+                    await self.reprice.async_set_earliest(entity.ve_id, key, plan.since)
+        if clear_ids:
+            await self._clear_statistics(clear_ids)
+
+    async def _clear_statistics(self, statistic_ids: list[str]) -> None:
+        done: asyncio.Future[None] = self.hass.loop.create_future()
+
+        def _on_done() -> None:  # called from the recorder thread
+            self.hass.loop.call_soon_threadsafe(done.set_result, None)
+
+        get_instance(self.hass).async_clear_statistics(statistic_ids, on_done=_on_done)
+        await done
 
     async def async_update(self, _now: datetime | None = None) -> None:
         """Run one import pass. Overlapping calls are skipped."""
@@ -459,6 +535,9 @@ class StatisticsImporter:
         since = local_day(end, tz) - timedelta(days=SUMMARY_DAYS - 1)
 
         start = await self._window_start(sids, usage, end, summary)
+        pending = self.reprice.get(entity.ve_id, pairing.usage.key)
+        if pending is not None:
+            start = await self._reprice_start(entity, pairing, usage, pending, start, tz)
         if start is None or start >= end:
             summary.usage = {}
             if summary.cost is not None:
@@ -478,6 +557,8 @@ class StatisticsImporter:
         await self._update_meter_reading(entity, pairing, usage, summary, start, base, usage_hours)
 
         if cost_resource is None or pairing.cost is None:
+            if pending is not None:
+                await self.reprice.async_clear(entity.ve_id, pairing.usage.key)
             return
 
         glow_hours: dict[datetime, float] = {}
@@ -503,6 +584,8 @@ class StatisticsImporter:
         standing = periods or glow_standing
         total = add_standing_charges(unit_cost, standing, tz) if standing else unit_cost
         await self._write(pairing.cost, cost_resource, entity, total, start)
+        if pending is not None:
+            await self.reprice.async_clear(entity.ve_id, pairing.usage.key)
         summary.cost = daily_totals(total, tz, since)
         summary.glow_standing = glow_standing
         if cost is not None and not periods:
@@ -510,6 +593,29 @@ class StatisticsImporter:
 
         if cost is not None and periods:
             self._check_cost(entity, pairing, glow_hours, mine, usage_hours, tz, source)
+
+    async def _reprice_start(
+        self,
+        entity: VirtualEntity,
+        pairing: Pairing,
+        usage: Resource,
+        since: date,
+        start: datetime | None,
+        tz: tzinfo,
+    ) -> datetime | None:
+        """Move this poll's window back to the local midnight of ``since``.
+
+        Never earlier than the first reading Glowmarkt holds.
+        """
+        first = await self.client.get_first_time(usage.resource_id)
+        if first is None:  # no data at all, so nothing to price
+            await self.reprice.async_clear(entity.ve_id, pairing.usage.key)
+            return start
+        if since <= local_day(first, tz):
+            wanted = floor_hour(first)
+        else:
+            wanted = datetime.combine(since, time(0), tzinfo=tz).astimezone(UTC)
+        return wanted if start is None else min(start, wanted)
 
     async def _glow_standing_periods(self, cost: Resource) -> list[TariffPeriod]:
         """Glowmarkt's standing charges as tariff periods (standing charge only).

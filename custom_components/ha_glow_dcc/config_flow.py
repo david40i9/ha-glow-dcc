@@ -37,6 +37,7 @@ from .api import (
     GlowmarktError,
 )
 from .const import DOMAIN, SUPPORTED_CLASSIFIERS
+from .statistics import REPRICE_ALL, REPRICE_FROM, REPRICE_KEEP
 from .tariff import (
     OPT_COST_SOURCE,
     OPT_TARIFFS,
@@ -198,6 +199,8 @@ ADD_TARIFF_SCHEMA = vol.Schema(
 class GlowDccOptionsFlow(OptionsFlow):
     """Enter your tariff and choose where cost comes from."""
 
+    _pending: dict[str, Any]
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Menu."""
         options = ["add_tariff", "cost_source"]
@@ -209,7 +212,40 @@ class GlowDccOptionsFlow(OptionsFlow):
         data = dict(self.config_entry.options)
         data[OPT_TARIFFS] = tariffs
         data[OPT_COST_SOURCE] = sources
+        importer = getattr(getattr(self.config_entry, "runtime_data", None), "importer", None)
+        if importer is not None and importer.would_reprice(self.config_entry.options, data):
+            self._pending = data
+            return self.async_show_form(
+                step_id="reprice",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required("mode", default=REPRICE_FROM): SelectSelector(
+                            SelectSelectorConfig(
+                                options=[
+                                    SelectOptionDict(
+                                        value=REPRICE_FROM, label="From the first day affected"
+                                    ),
+                                    SelectOptionDict(value=REPRICE_KEEP, label="Only from now on"),
+                                    SelectOptionDict(
+                                        value=REPRICE_ALL, label="Rebuild all cost history"
+                                    ),
+                                ],
+                                mode=SelectSelectorMode.LIST,
+                            )
+                        )
+                    }
+                ),
+            )
         return self.async_create_entry(data=data)
+
+    async def async_step_reprice(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Past days would be priced differently: ask what to do about them."""
+        self.config_entry.runtime_data.importer.reprice_mode = (
+            user_input["mode"] if user_input else REPRICE_FROM
+        )
+        return self.async_create_entry(data=self._pending)
 
     async def async_step_add_tariff(
         self, user_input: dict[str, Any] | None = None

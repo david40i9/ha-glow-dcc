@@ -47,7 +47,7 @@
     "step": {
       "init": {
         "title": "Tariff and cost",
-        "description": "Glowmarkt's half-hourly cost leaves out the standing charge and is often priced from the wrong tariff. Enter your tariff to add the standing charge, check Glowmarkt's cost every day, and optionally price usage from your tariff instead. Saving a change that could alter a day that has already happened rebuilds the cost history; a price change that starts in the future keeps it.",
+        "description": "Glowmarkt's half-hourly cost leaves out the standing charge and is often priced from the wrong tariff. Enter your tariff to add the standing charge, check Glowmarkt's cost every day, and optionally price usage from your tariff instead. If a change would alter days that have already happened, you are asked whether to re-price from the first affected day (earlier days kept), change prices only from now on, or rebuild all cost history.",
         "menu_options": {
           "add_tariff": "Add a tariff period",
           "remove_tariff": "Remove tariff periods",
@@ -79,6 +79,13 @@
         "data": {
           "electricity_import": "Electricity import",
           "gas": "Gas"
+        }
+      },
+      "reprice": {
+        "title": "Past days are affected",
+        "description": "This change would price days that have already happened differently. Choose: from the first day affected (earlier days are kept), only from now on (nothing in the past changes), or rebuild all cost history for the meter (use this if a price was entered wrongly).",
+        "data": {
+          "mode": "What to do"
         }
       }
     },

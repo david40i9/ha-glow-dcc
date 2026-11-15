@@ -190,10 +190,12 @@ Glowmarkt's own tariff history (its earliest entry is also used for days
 before it). With a tariff entered, your standing charge is added once per day (in the hour
 starting at local midnight), and every complete day Glowmarkt's cost is
 compared with your usage × your tariff. If they differ by more than 5% (or
-10p), a warning appears in **Settings → Repairs**. Saving a change that could
-alter a day that has already happened (a period that has started, or a
-different cost source) rebuilds the cost history from the start. Adding or
-changing a period that starts in the future leaves the history as it is.
+10p), a warning appears in **Settings → Repairs**. When a change would alter days that have already happened,
+the settings form asks what to do: **from the first day affected** (the default:
+only those days and later are priced again, earlier days are kept), **only from
+now on** (nothing in the past changes), or **rebuild all cost history** (for when a
+price was entered wrongly). A price change that starts in the future never
+touches the past. If Home Assistant restarts part-way through a re-price it carries on.
 
 ## Sensors
 

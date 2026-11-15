@@ -112,24 +112,69 @@ def periods_from_options(options: Mapping[str, Any], series_key: str) -> list[Ta
     return sorted((TariffPeriod.from_dict(item) for item in raw), key=lambda p: p.start)
 
 
-def changes_the_past(old: Mapping[str, Any], new: Mapping[str, Any], today: date) -> bool:
-    """Whether a change of options alters how any day up to today is priced.
+@dataclass(frozen=True, slots=True)
+class Reprice:
+    """What a change of options means for the cost history already written.
 
-    A tariff period that starts after today (a price rise you know is coming)
-    prices no day that has already happened, so adding, editing or removing
-    one leaves the cost history as it is. Anything else (a period that has
-    started, or a different cost source) can change past days, so the history
-    has to be priced again.
+    ``since`` is the first day whose price changed: only the days from then
+    on are priced again, and earlier days are kept. ``clear`` is the fallback
+    for the rare change that would leave hours without a cost: the cost
+    history for that meter is cleared and built again from the first reading.
     """
-    if old.get(OPT_COST_SOURCE, {}) != new.get(OPT_COST_SOURCE, {}):
-        return True
-    old_tariffs, new_tariffs = old.get(OPT_TARIFFS, {}), new.get(OPT_TARIFFS, {})
-    for key in set(old_tariffs) | set(new_tariffs):
-        before = {TariffPeriod.from_dict(item) for item in old_tariffs.get(key, [])}
-        after = {TariffPeriod.from_dict(item) for item in new_tariffs.get(key, [])}
-        if any(period.start <= today for period in before ^ after):
-            return True
-    return False
+
+    clear: bool = False
+    since: date | None = None
+
+
+def _pricing(
+    options: Mapping[str, Any], key: str, glow_cost: bool, day: date
+) -> tuple[bool, TariffPeriod | None, bool]:
+    """Everything that decides how one day is priced, for comparing two settings."""
+    periods = periods_from_options(options, key)
+    source = options.get(OPT_COST_SOURCE, {}).get(key, SOURCE_GLOW)
+    use_tariff = bool(periods) and (source == SOURCE_TARIFF or not glow_cost)
+    # Your standing charge replaces Glowmarkt's as soon as you have any period.
+    return use_tariff, period_for(periods, day), bool(periods)
+
+
+def reprice_plan(
+    old: Mapping[str, Any],
+    new: Mapping[str, Any],
+    key: str,
+    today: date,
+    *,
+    glow_cost: bool,
+) -> Reprice:
+    """Which of a meter's past days a change of options prices differently.
+
+    Prices only change on the day a period starts (or from the very first day,
+    when a meter gains or loses its tariff or its cost source), so it is enough
+    to compare the old and new settings on those days. A period that starts
+    after ``today`` prices no day that has already happened.
+
+    ``glow_cost`` says whether Glowmarkt has a cost for the meter: without one,
+    your tariff prices it whatever the cost source says.
+    """
+    old_periods = periods_from_options(old, key)
+    new_periods = periods_from_options(new, key)
+    boundaries = sorted(
+        {date.min, *(p.start for p in old_periods), *(p.start for p in new_periods)}
+    )
+    since = next(
+        (
+            day
+            for day in boundaries
+            if _pricing(old, key, glow_cost, day) != _pricing(new, key, glow_cost, day)
+        ),
+        None,
+    )
+    if since is None or since > today:
+        return Reprice()
+    # Pricing from your tariff leaves out days before its first period. If such
+    # days would now lose a cost they had, start that meter's cost history again.
+    if _pricing(new, key, glow_cost, today)[0] and new_periods[0].start > since:
+        return Reprice(clear=True)
+    return Reprice(since=since)
 
 
 def period_for(periods: list[TariffPeriod], day: date) -> TariffPeriod | None:
