@@ -12,11 +12,11 @@
     {
      "planDetail": [
       {
-       "standing": 51.05
+       "standing": 52.5
       },
       {
        "tier": 1,
-       "rate": 6.66
+       "rate": 7.5
       }
      ],
      "source": "DCC",
@@ -24,18 +24,18 @@
     }
    ],
    "currentRates": {
-    "standingCharge": 51.05,
-    "rate": 6.66
+    "standingCharge": 52.5,
+    "rate": 7.5
    },
    "plan": [
     {
      "planDetail": [
       {
-       "standing": 51.05
+       "standing": 52.5
       },
       {
        "tier": 1,
-       "rate": 6.66
+       "rate": 7.5
       }
      ],
      "note": "This is a legacy structure and is due to be deprecated after transition.",

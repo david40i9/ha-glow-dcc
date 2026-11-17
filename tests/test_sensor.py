@@ -20,7 +20,7 @@ from .helpers import ACCOUNT_ID, FIRST_TIME, mock_account
 from .test_statistics import DAY, TARIFF, _half_hours, _mock_glow
 
 NOW = datetime(2026, 11, 4, 10, 10, tzinfo=UTC)
-# 3 Nov in full plus 4 Nov up to 10:00, 1 kWh per half hour at 6.66p.
+# 3 Nov in full plus 4 Nov up to 10:00, 1 kWh per half hour at 7.5p.
 HALVES = 48 + 20
 ELEC = "sensor.dcc_sourced_electricity_import"
 
@@ -36,7 +36,7 @@ async def _setup(
     _mock_glow(
         aioclient_mock,
         _half_hours(DAY, [1.0] * HALVES),
-        _half_hours(DAY, [6.66] * HALVES),
+        _half_hours(DAY, [7.5] * HALVES),
         first=DAY,
         tariff_list=load_fixture("tariff_list_elec_cost.json"),
     )
@@ -83,15 +83,15 @@ async def test_sensors_with_glowmarkt_tariff(
 
     assert _value(hass, f"{ELEC}_yesterday") == pytest.approx(48)
     assert _value(hass, f"{ELEC}_today") == pytest.approx(20)
-    # Glowmarkt's unit cost plus its standing charge (51.05p since 20 Oct).
-    assert _value(hass, f"{ELEC}_cost_yesterday") == pytest.approx(48 * 0.0666 + 0.5105)
-    assert _value(hass, f"{ELEC}_cost_today") == pytest.approx(20 * 0.0666 + 0.5105)
-    assert _value(hass, f"{ELEC}_unit_rate") == pytest.approx(0.0666)
+    # Glowmarkt's unit cost plus its standing charge (52.5p since 20 Oct).
+    assert _value(hass, f"{ELEC}_cost_yesterday") == pytest.approx(48 * 0.075 + 0.525)
+    assert _value(hass, f"{ELEC}_cost_today") == pytest.approx(20 * 0.075 + 0.525)
+    assert _value(hass, f"{ELEC}_unit_rate") == pytest.approx(0.075)
     # Nothing is missing in the 24 hours up to the newest reading.
     latest = hass.states.get(f"{ELEC}_latest_data")
     assert latest.attributes["missing_half_hours"] == 0
     assert latest.attributes["first_missing"] is None
-    assert _value(hass, f"{ELEC}_standing_charge") == pytest.approx(0.5105)
+    assert _value(hass, f"{ELEC}_standing_charge") == pytest.approx(0.525)
     assert hass.states.get(f"{ELEC}_unit_rate").attributes["unit_of_measurement"] == "GBP/kWh"
     assert hass.states.get(f"{ELEC}_latest_data").state == "2026-11-04T10:00:00+00:00"
     # The newest half hour, with the last 24 hours of half hours for charts.
@@ -122,7 +122,7 @@ async def test_unit_rate_follows_your_offpeak_window(
     freezer.move_to(later)
     async_fire_time_changed(hass, later)
     await hass.async_block_till_done()
-    assert _value(hass, f"{ELEC}_unit_rate") == pytest.approx(0.0666)
+    assert _value(hass, f"{ELEC}_unit_rate") == pytest.approx(0.075)
 
 
 async def test_consent_ending_soon_warns(

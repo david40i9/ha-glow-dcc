@@ -41,11 +41,11 @@
     {
      "planDetail": [
       {
-       "standing": 54.05
+       "standing": 55.5
       },
       {
        "tier": 1,
-       "rate": 6.66
+       "rate": 7.5
       }
      ],
      "source": "DCC",
@@ -62,11 +62,11 @@
      "weekName": "1",
      "planDetail": [
       {
-       "standing": 51.05
+       "standing": 52.5
       },
       {
        "tier": 1,
-       "rate": 6.66
+       "rate": 7.5
       }
      ]
     }
