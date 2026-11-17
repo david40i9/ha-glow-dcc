@@ -12,6 +12,20 @@ history that Glowmarkt fills in later than that is never picked up. Planned:
 - On by default for new installs, off for existing ones until you choose.
 - A "re-check gaps now" action, and diagnostics showing what it filled in.
 
+## Before going public (to do)
+
+- [ ] Merge the privacy sweep and README (#18).
+- [ ] Decide what to do about PR edit histories that still hold old
+      session links (GitHub Support can clear them).
+- [ ] Make the repository public.
+- [ ] Switch the `protect main` ruleset (created, currently disabled) to
+      **Active**: pull request required, 0 approvals, checks "Lint, type-check
+      and test", "Hassfest" and "HACS validation", no force-pushes, no deletion.
+      Rulesets need a public repo on the Free plan.
+- [ ] Turn on Dependabot alerts and "Automatically delete head branches".
+- [ ] Optionally allow squash merges only.
+- [ ] Check the HACS validation job passes now it can run.
+
 ## Then: public beta (0.2.0-beta)
 
 Make the repository public, release as a pre-release, installed from HACS as a
