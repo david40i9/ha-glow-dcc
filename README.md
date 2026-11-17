@@ -66,7 +66,7 @@ alongside this one.
   work out earnings itself from your export sensor and your export price.
 - **No Agile or other half-hourly-priced tariffs.**
 - **Can't fill gaps Glowmarkt never receives**, and only re-reads the last 7
-  days, so history Glowmarkt fills in later than that isn't picked up.
+  days, so history Glowmarkt fills in later than that isn't picked up (see [the roadmap](ROADMAP.md)).
 - **Read-only.** Apart from asking Glowmarkt to fetch new data from the DCC
   each half hour, it never changes your tariff, account or Bright settings.
 - **No prepayment balance or top-ups.**
