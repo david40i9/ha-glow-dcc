@@ -11,6 +11,38 @@ even when Glowmarkt receives the data hours late.
 > [report anything odd](https://github.com/david40i9/ha-glow-dcc/issues).
 > Never post passwords, meter numbers (MPAN/MPRN), serials or your address.
 
+**Works for smart meters in Great Britain** (England, Scotland and Wales) that
+send their data over the DCC, the national smart meter network. **Northern
+Ireland isn't covered**, because its meters aren't on the DCC.
+
+## Before you start: get a Bright account
+
+This integration reads your data from Bright (Hildebrand's free app), so you
+need a Bright account that is connected to your smart meter first.
+
+1. **Create an account** in the Bright app (iPhone or Android), or on the web at
+   [glowforhomes.com/register/personal](https://glowforhomes.com/register/personal).
+   The same email and password work in both. Only the person who pays the
+   energy bill can sign up.
+2. **Connect your meter.** On first sign-in Bright prompts you to "Set up Smart
+   Meter". It then asks you to confirm you may give consent for your meter's
+   data, using details such as the identifier of your current in-home display,
+   a recent bill or a payment card (the options vary, so follow what the app
+   asks for).
+3. **Wait.** Bright says it aims to start collecting your half-hourly data
+   within 48 hours. The newest day or two can show sooner, and older history
+   fills in over the following days. Wait until the Bright app shows your
+   usage before setting this integration up.
+4. Use **the same email and password** when this integration asks for them.
+
+Smart meters of the second generation (SMETS2), and first-generation (SMETS1)
+meters that have been moved onto the DCC, are the ones that work. If you're not
+sure, ask your energy supplier.
+
+**Browser note:** the Bright website has been reported not to work in
+**Firefox**. Use the phone app, or Chrome, Edge or Safari, to register and to
+check your data.
+
 ## Why this exists
 
 DCC smart-meter data usually reaches Glowmarkt 2 to 8 hours after the half
@@ -75,8 +107,8 @@ alongside this one.
 
 - **Cloud only**, using your Bright app email and password. If Glowmarkt is
   down or slow, imports wait and the next poll tries again.
-- **UK smart meters reached through the DCC**, set up in the Bright app.
-  Costs are in pounds.
+- **Great Britain smart meters reached through the DCC**, set up in the Bright
+  app. Costs are in pounds.
 - **Data is hours late**, so "today" starts low and catches up. The "latest
   data" sensor says how far behind it is.
 - **Export only if your supplier sends it.** Many accounts have none, and
