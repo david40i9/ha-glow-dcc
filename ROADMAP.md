@@ -6,9 +6,9 @@ Plans, not promises. Open an issue if something here matters to you.
 
 Agreed with the maintainer on 27 Nov 2026.
 
-1. **Rename to "UK Glow Meter Statistics"** (before going public, because a
+1. **Rename to "UK Smart Meter Statistics"** (before going public, because a
    domain change after launch breaks everyone's setup). Proposed domain:
-   `uk_glow_meter_statistics`, still to be confirmed. This changes the folder,
+   `uk_smart_meter_statistics`, still to be confirmed. This changes the folder,
    manifest, statistic IDs, repository name and README. Existing history stays
    under the old statistic names and is back-filled again under the new ones.
 2. **"Add to your Energy dashboard?"** as an opt-in step at the end of setup,
@@ -36,6 +36,8 @@ Decided against: hiding the less-used sensors by default.
 - [ ] Do the rename (item 1 above) before the repository goes public.
 - [ ] Decide what to do about PR edit histories that still hold old
       session links (GitHub Support can clear them).
+- [ ] Read Glowmarkt's terms of use for the API and check this kind of use
+      is allowed.
 - [ ] Make the repository public.
 - [ ] Switch the `protect main` ruleset (created, currently disabled) to
       **Active**: pull request required, 0 approvals, checks "Lint, type-check
