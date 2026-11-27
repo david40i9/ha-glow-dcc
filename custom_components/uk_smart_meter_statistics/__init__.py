@@ -172,9 +172,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     entry.async_create_background_task(
         hass, _first_import(hass, entry, importer, entities), f"{DOMAIN} first import"
     )
-    entry.async_on_unload(
-        async_track_time_change(hass, importer.async_update, minute=list(POLL_MINUTES), second=0)
-    )
+
+    @callback
+    def _poll(_now: datetime) -> None:
+        # A background task, so a reload or unload stops an import that is running.
+        entry.async_create_background_task(hass, importer.async_update(), f"{DOMAIN} import")
+
+    entry.async_on_unload(async_track_time_change(hass, _poll, minute=list(POLL_MINUTES), second=0))
 
     @callback
     def _catchup(_now: datetime) -> None:
