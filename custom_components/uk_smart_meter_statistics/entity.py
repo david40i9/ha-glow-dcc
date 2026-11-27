@@ -1,4 +1,4 @@
-"""Shared base for Glow DCC sensors: one meter of one property."""
+"""Shared base for UK Smart Meter Statistics sensors: one meter of one property."""
 
 from __future__ import annotations
 

@@ -14,7 +14,7 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
-from custom_components.ha_glow_dcc.const import DOMAIN
+from custom_components.uk_smart_meter_statistics.const import DOMAIN
 
 from .helpers import ACCOUNT_ID, BASE, mock_account, no_data
 
@@ -22,7 +22,7 @@ from .helpers import ACCOUNT_ID, BASE, mock_account, no_data
 async def test_integration_is_found(hass: HomeAssistant) -> None:
     """Home Assistant finds the integration and reads its manifest."""
     integration = await async_get_integration(hass, DOMAIN)
-    assert integration.domain == "ha_glow_dcc"
+    assert integration.domain == "uk_smart_meter_statistics"
     # Must never clash with the integration it is meant to run beside.
     assert integration.domain != "hildebrandglow_dcc"
     assert integration.config_flow is True

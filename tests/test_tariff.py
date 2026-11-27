@@ -7,8 +7,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.ha_glow_dcc.api import Reading
-from custom_components.ha_glow_dcc.tariff import (
+from custom_components.uk_smart_meter_statistics.api import Reading
+from custom_components.uk_smart_meter_statistics.tariff import (
     DayCheck,
     Reprice,
     TariffPeriod,

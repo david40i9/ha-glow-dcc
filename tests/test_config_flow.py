@@ -1,4 +1,4 @@
-"""Tests for setting up Glow DCC from the UI."""
+"""Tests for setting up UK Smart Meter Statistics from the UI."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.ha_glow_dcc.const import DOMAIN
+from custom_components.uk_smart_meter_statistics.const import DOMAIN
 
 from .helpers import ACCOUNT_ID, BASE, login_ok, mock_account
 
@@ -22,7 +22,7 @@ from .helpers import ACCOUNT_ID, BASE, login_ok, mock_account
 @pytest.fixture(autouse=True)
 def no_setup() -> Iterator[None]:
     """Don't actually set up the entry (that needs the recorder)."""
-    with patch("custom_components.ha_glow_dcc.async_setup_entry", return_value=True):
+    with patch("custom_components.uk_smart_meter_statistics.async_setup_entry", return_value=True):
         yield
 
 

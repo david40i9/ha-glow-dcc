@@ -1,11 +1,11 @@
-# Glow DCC for Home Assistant
+# UK Smart Meter Statistics for Home Assistant
 
 Half-hourly electricity and gas usage and cost from your smart meter, via the
 Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
 even when Glowmarkt receives the data hours late.
 
-> **Status: beta (0.1.x).** It runs daily on the author's own account and has
+> **Status: beta (0.2.x).** It runs daily on the author's own account and has
 > a full test suite, but that is one account, one property and one tariff.
 > If you already use another Glow integration, install this one alongside it at
 > first, and
@@ -68,7 +68,7 @@ and its fork
 showed what was possible, and are the right choice if you want a simple
 "usage today" sensor or live-style sensors. This integration was written from
 scratch, with their projects and Glowmarkt's API documentation as references,
-and has a different domain (`ha_glow_dcc`), so it **runs side by side** with
+and has a different domain (`uk_smart_meter_statistics`), so it **runs side by side** with
 them and never touches them. If you want local, real-time power, a Glow
 display (IHD/CAD) with an MQTT integration is the better tool, and it can run
 alongside this one.
@@ -127,16 +127,16 @@ alongside this one.
 
 **With HACS / the Marketplace (recommended):** open it, add
 `https://github.com/david40i9/ha-glow-dcc` as a **custom repository** of type
-*Integration*, install **Glow DCC**, and restart Home Assistant.
+*Integration*, install **UK Smart Meter Statistics**, and restart Home Assistant.
 
 **By hand:** download the newest release from the
 [Releases page](https://github.com/david40i9/ha-glow-dcc/releases) (Source code
-zip), and copy its `custom_components/ha_glow_dcc` folder into your Home
+zip), and copy its `custom_components/uk_smart_meter_statistics` folder into your Home
 Assistant `config/custom_components/` folder, so you end up with
-`config/custom_components/ha_glow_dcc/manifest.json`. Restart Home Assistant.
+`config/custom_components/uk_smart_meter_statistics/manifest.json`. Restart Home Assistant.
 
 Then go to **Settings → Devices & services → Add integration**, search for
-**Glow DCC** and enter your Bright app email and password. A device appears
+**UK Smart Meter Statistics** and enter your Bright app email and password. A device appears
 for each property. The first import runs in the background, so allow a few
 minutes before looking at the statistics.
 
@@ -200,7 +200,7 @@ skipped and a warning appears in Repairs.
 
 Glowmarkt's half-hourly cost leaves out the standing charge, and on many DCC
 accounts it is priced from the wrong tariff (for example a two-rate tariff
-priced at one flat rate). Under **Settings → Devices & services → Glow DCC →
+priced at one flat rate). Under **Settings → Devices & services → UK Smart Meter Statistics →
 Configure** you can:
 
 - **Add a tariff period** for electricity or gas: start date, standing charge
@@ -287,7 +287,7 @@ series:
 
 Glowmarkt can't give the number on your meter's display, so this sensor
 estimates it. Read your meter, then go to **Developer tools → Actions**, pick
-**Glow DCC: Set meter reading**, choose the "meter reading (estimated)"
+**UK Smart Meter Statistics: Set meter reading**, choose the "meter reading (estimated)"
 sensor and enter the number in kWh (and, if it wasn't just now, when you read
 it). From then on the sensor shows your reading plus the usage Glowmarkt
 reports after it. Readings are matched to the nearest hour, and any half
@@ -307,7 +307,7 @@ These appear in **Settings → Repairs** and clear themselves:
 ## If something looks wrong
 
 - **Settings → Repairs** shows what the integration has noticed.
-- **Settings → Devices & services → Glow DCC → ⋮ → Download diagnostics**
+- **Settings → Devices & services → UK Smart Meter Statistics → ⋮ → Download diagnostics**
   gives a file that is safe to share in an issue: your email, password,
   meter numbers and IDs are left out.
 - For more detail in the log, add this to `configuration.yaml` and restart:
@@ -315,7 +315,7 @@ These appear in **Settings → Repairs** and clear themselves:
   ```yaml
   logger:
     logs:
-      custom_components.ha_glow_dcc: debug
+      custom_components.uk_smart_meter_statistics: debug
   ```
 
 ## Development

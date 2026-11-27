@@ -2,7 +2,7 @@ set_meter_reading:
   target:
     entity:
       domain: sensor
-      integration: ha_glow_dcc
+      integration: uk_smart_meter_statistics
   fields:
     reading:
       required: true

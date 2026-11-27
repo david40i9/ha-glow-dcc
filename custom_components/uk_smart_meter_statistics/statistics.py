@@ -255,7 +255,7 @@ def newest_reading_end(readings: Iterable[Reading]) -> datetime | None:
 
 
 def statistic_id(series: Series, resource_id: str) -> str:
-    """External statistic ID, e.g. ``ha_glow_dcc:electricity_import_0000_...``."""
+    """External statistic ID, e.g. ``uk_smart_meter_statistics:electricity_import_0000_...``."""
     object_id = f"{series.key}_{resource_id}".lower().replace("-", "_")
     return f"{DOMAIN}:{object_id}"
 

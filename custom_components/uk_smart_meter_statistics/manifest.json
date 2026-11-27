@@ -1,6 +1,6 @@
 {
-  "domain": "ha_glow_dcc",
-  "name": "Glow DCC",
+  "domain": "uk_smart_meter_statistics",
+  "name": "UK Smart Meter Statistics",
   "codeowners": [
     "@david40i9"
   ],
@@ -13,8 +13,8 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/david40i9/ha-glow-dcc/issues",
   "loggers": [
-    "custom_components.ha_glow_dcc"
+    "custom_components.uk_smart_meter_statistics"
   ],
   "requirements": [],
-  "version": "0.1.7"
+  "version": "0.2.0"
 }

@@ -8,7 +8,7 @@ from typing import Any
 
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.ha_glow_dcc.const import API_BASE_URL
+from custom_components.uk_smart_meter_statistics.const import API_BASE_URL
 
 from .conftest import load_fixture
 
