@@ -50,6 +50,7 @@ async def test_user_flow_creates_entry(
     assert result["data"] == {
         CONF_USERNAME: "user@example.com",
         CONF_PASSWORD: "not-a-real-password",
+        "show_welcome": True,
     }
     assert result["result"].unique_id == ACCOUNT_ID
 

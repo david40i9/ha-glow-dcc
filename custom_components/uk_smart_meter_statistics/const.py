@@ -54,3 +54,7 @@ NAME_PREFIX: Final = "Smart meter"
 def device_name(property_name: str | None) -> str:
     """Device name for a Bright property, e.g. 'Smart meter - DCC Sourced'."""
     return f"{NAME_PREFIX} - {property_name}" if property_name else NAME_PREFIX
+
+
+# Set in a new entry's data by the setup form so the welcome note is shown once.
+DATA_WELCOME: Final = "show_welcome"

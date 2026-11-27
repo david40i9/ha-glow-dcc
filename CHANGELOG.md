@@ -2,6 +2,9 @@
 
 ## 0.2.0
 
+- A new install now shows a short "next steps" note after setup (history, Energy
+  dashboard, tariff, Repairs), once. The README has a matching "first 10 minutes".
+
 - New **Ignore a property** option under Configure, for an address you have moved
   from. It removes that property's devices and warnings and stops importing it.
 

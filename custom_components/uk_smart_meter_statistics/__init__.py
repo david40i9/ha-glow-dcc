@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Any
 
 import probatio as vol
+from homeassistant.components import persistent_notification
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
@@ -30,7 +31,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
-from .const import DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS, device_name
+from .const import DATA_WELCOME, DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS, device_name
 from .meter_reading import MeterReadingStore
 from .reprice import RepriceStore
 from .statistics import StatisticsImporter
@@ -136,6 +137,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    if entry.data.get(DATA_WELCOME):
+        _show_welcome(hass, entry)
+
     # First import (and back-fill, on a new install) runs in the background so
     # Home Assistant start-up isn't held up. It is cancelled on unload.
     entry.async_create_background_task(hass, importer.async_update(), f"{DOMAIN} first import")
@@ -162,6 +166,34 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
 
     entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     return True
+
+
+WELCOME_MESSAGE = """\
+UK Smart Meter Statistics is set up. What happens now:
+
+1. **History is being fetched.** It can take several minutes (longer for years \
+of data). Glowmarkt receives your meter's data hours late, so the newest day \
+may look incomplete at first. That is normal.
+2. **Add it to your Energy dashboard** when you are ready: Settings → \
+Dashboards → Energy, then choose the "Smart meter electricity import" and \
+"Smart meter gas" statistics (and their cost statistics) for your grid and \
+gas sources.
+3. **Enter your tariff** under Settings → Devices & services → UK Smart Meter \
+Statistics → Configure, so cost includes your standing charge.
+4. **Problems** (data stopped, permission about to run out) appear in \
+Settings → Repairs."""
+
+
+def _show_welcome(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
+    """Tell a new user what to do next, once, then forget the flag."""
+    persistent_notification.async_create(
+        hass,
+        WELCOME_MESSAGE,
+        title="UK Smart Meter Statistics: next steps",
+        notification_id=f"{DOMAIN}_welcome_{entry.entry_id}",
+    )
+    data = {key: value for key, value in entry.data.items() if key != DATA_WELCOME}
+    hass.config_entries.async_update_entry(entry, data=data)
 
 
 def _remove_ignored(
@@ -202,6 +234,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> Non
     """Clear this account's warnings and saved meter readings when it is deleted."""
     await MeterReadingStore(hass, entry.entry_id).async_remove()
     await RepriceStore(hass, entry.entry_id).async_remove()
+    persistent_notification.async_dismiss(hass, f"{DOMAIN}_welcome_{entry.entry_id}")
     registry = ir.async_get(hass)
     for domain, issue_id in list(registry.issues):
         if domain == DOMAIN and entry.entry_id in issue_id:

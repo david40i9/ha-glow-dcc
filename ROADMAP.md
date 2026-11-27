@@ -19,7 +19,7 @@ Agreed with the maintainer on 27 Nov 2026.
    with the "DCC Sourced ..." names used by other Glow integrations.
 4. **"Ignore this property"** option (done) (for an old address whose data Glowmarkt
    refuses), instead of a permanent warning and unavailable sensors.
-5. **First-run help:** a next-steps note after setup, and a "first 10 minutes"
+5. **First-run help** (done): a next-steps note after setup, and a "first 10 minutes"
    section at the top of the README.
 6. **Re-check older gaps:** a setup and Configure option, with a choice of how
    far back (30, 90 or 365 days) and how often (for example daily), on by
