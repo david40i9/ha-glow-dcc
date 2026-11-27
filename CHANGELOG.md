@@ -2,6 +2,13 @@
 
 ## 0.2.0
 
+- Fixed: choosing a tariff change while an import was running could leave cost
+  history missing, because the running import wrote its last days back after the
+  history was cleared. The change now waits for the import, and a reload stops a
+  running import.
+- Fixed: a cost that stays empty (for example a tariff that starts next month)
+  made every poll download the whole history again.
+
 - Setup now asks whether to add your statistics to the Energy dashboard (default
   No), and there is a matching entry under Configure. It only adds a grid and gas
   source when the dashboard has neither, and falls back to written steps if

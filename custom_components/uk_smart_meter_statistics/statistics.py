@@ -358,6 +358,10 @@ class StatisticsImporter:
         self._consents_checked: datetime | None = None
         # When each usage resource was last re-checked for older gaps.
         self._rechecked: dict[str, datetime] = {}
+        # Statistics that have had their full back-fill this session. One whose
+        # data is still empty (for example a tariff that starts next month)
+        # must not trigger another full back-fill on every poll.
+        self._backfilled: set[str] = set()
 
     def cost_statistic_ids(self) -> list[str]:
         """Every cost statistic this account can write (for a rebuild)."""
@@ -412,21 +416,24 @@ class StatisticsImporter:
         The options form can instead pick "keep" (leave the past alone) or
         "all" (clear and rebuild every affected meter's cost history).
         """
-        mode, self.reprice_mode = self.reprice_mode, None
-        if mode == REPRICE_KEEP:
-            return
-        clear_ids: list[str] = []
-        for pairing, owners, plan in self._plans(old, new):
-            key = pairing.usage.key
-            rebuild = plan.clear or (mode == REPRICE_ALL and plan.since is not None)
-            for entity, usage, cost in owners:
-                if rebuild:
-                    clear_ids.append(statistic_id(pairing.cost, (cost or usage).resource_id))
-                    await self.reprice.async_clear(entity.ve_id, key)
-                elif plan.since is not None:
-                    await self.reprice.async_set_earliest(entity.ve_id, key, plan.since)
-        if clear_ids:
-            await self._clear_statistics(clear_ids)
+        # Wait for an import that is already running: it would otherwise write
+        # its last days back after the history has been cleared.
+        async with self._lock:
+            mode, self.reprice_mode = self.reprice_mode, None
+            if mode == REPRICE_KEEP:
+                return
+            clear_ids: list[str] = []
+            for pairing, owners, plan in self._plans(old, new):
+                key = pairing.usage.key
+                rebuild = plan.clear or (mode == REPRICE_ALL and plan.since is not None)
+                for entity, usage, cost in owners:
+                    if rebuild:
+                        clear_ids.append(statistic_id(pairing.cost, (cost or usage).resource_id))
+                        await self.reprice.async_clear(entity.ve_id, key)
+                    elif plan.since is not None:
+                        await self.reprice.async_set_earliest(entity.ve_id, key, plan.since)
+            if clear_ids:
+                await self._clear_statistics(clear_ids)
 
     async def _clear_statistics(self, statistic_ids: list[str]) -> None:
         done: asyncio.Future[None] = self.hass.loop.create_future()
@@ -571,6 +578,7 @@ class StatisticsImporter:
         readings = await self.client.get_readings_chunked(
             usage.resource_id, start, end, pause=self.chunk_pause
         )
+        self._backfilled.update(sids)
         if recheck_from is not None:
             self._rechecked[usage.resource_id] = end
         usage_hours = complete_hours(readings)
@@ -841,7 +849,10 @@ class StatisticsImporter:
     ) -> datetime | None:
         """Where this poll's fetch window begins."""
         last_starts = [await self._last_stat_start(sid) for sid in sids]
-        if any(last is None for last in last_starts):
+        if any(
+            last is None and sid not in self._backfilled
+            for sid, last in zip(sids, last_starts, strict=True)
+        ):
             first = await self.client.get_first_time(usage.resource_id)
             if first is None:
                 return None
@@ -851,8 +862,11 @@ class StatisticsImporter:
                 first.date(),
             )
             return floor_hour(first)
-        oldest_last = min(last for last in last_starts if last is not None)
         reread_from = floor_hour(end - REREAD)
+        stored = [last for last in last_starts if last is not None]
+        if not stored:
+            return reread_from
+        oldest_last = min(stored)
         if oldest_last + HOUR < reread_from:
             # We are more than 7 days behind. Usually that means the meter has
             # stopped sending data (gas since September on one test account), so
