@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
@@ -155,3 +157,39 @@ async def test_ignoring_a_property_removes_it_and_unignoring_restores_it(
 
     await choose([])
     assert len(dr.async_entries_for_config_entry(registry, entry.entry_id)) == 2
+
+
+async def test_a_new_install_shows_the_next_steps_once(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    entry = _entry(hass)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "show_welcome": True})
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    with patch(
+        "custom_components.uk_smart_meter_statistics.persistent_notification.async_create"
+    ) as create:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert create.call_count == 1
+        assert "Energy dashboard" in create.call_args.args[1]
+        assert "show_welcome" not in entry.data
+
+        # A reload (or restart) must not show it again.
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert create.call_count == 1
+
+
+async def test_an_existing_install_gets_no_welcome_note(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    entry = _entry(hass)
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    with patch(
+        "custom_components.uk_smart_meter_statistics.persistent_notification.async_create"
+    ) as create:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        create.assert_not_called()

@@ -16,6 +16,24 @@ even when Glowmarkt receives the data hours late.
 send their data over the DCC, the national smart meter network. **Northern
 Ireland isn't covered**, because its meters aren't on the DCC.
 
+## Your first 10 minutes
+
+Once your Bright app shows your usage:
+
+1. **Install and restart** (see Installation below), then go to **Settings →
+   Devices & services → Add integration → UK Smart Meter Statistics** and sign
+   in with your Bright email and password.
+2. **Wait a few minutes.** History is fetched in the background, so a long
+   history takes longer. The newest day can look incomplete at first because
+   Glowmarkt gets meter data hours late.
+3. **Add it to the Energy dashboard:** **Settings → Dashboards → Energy**, then
+   pick the "Smart meter electricity import" (and gas) statistics and their
+   cost statistics for your grid and gas sources.
+4. **Enter your tariff** (optional but recommended) under the integration's
+   **Configure** button, so cost includes your standing charge.
+5. **Check Settings → Repairs** now and then. Data that stops arriving, or
+   permission to read your meter running out, shows up there.
+
 ## Before you start: get a Bright account
 
 This integration reads your data from Bright (Hildebrand's free app), so you

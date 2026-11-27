@@ -36,7 +36,7 @@ from .api import (
     GlowmarktClient,
     GlowmarktError,
 )
-from .const import DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS
+from .const import DATA_WELCOME, DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS
 from .statistics import REPRICE_ALL, REPRICE_FROM, REPRICE_KEEP
 from .tariff import (
     OPT_COST_SOURCE,
@@ -129,7 +129,11 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=username,
-                    data={CONF_USERNAME: username, CONF_PASSWORD: user_input[CONF_PASSWORD]},
+                    data={
+                        CONF_USERNAME: username,
+                        CONF_PASSWORD: user_input[CONF_PASSWORD],
+                        DATA_WELCOME: True,
+                    },
                 )
         return self.async_show_form(
             step_id="user",
