@@ -6,10 +6,12 @@ Plans, not promises. Open an issue if something here matters to you.
 
 Agreed with the maintainer on 27 Nov 2026.
 
-1. **Rename to "UK Glow Meter Statistics"** (before going public, because a
-   domain change after launch breaks everyone's setup). Proposed domain:
-   `uk_glow_meter_statistics`, still to be confirmed. This changes the folder,
-   manifest, statistic IDs, repository name and README. Existing history stays
+1. **Rename to "UK Smart Meter Statistics"** (chosen 27 Nov 2026; do it before
+   going public, because a domain change after launch breaks everyone's
+   setup). Proposed domain: `uk_smart_meter_statistics`, still to be
+   confirmed. This changes the folder, manifest, statistic IDs, repository name
+   and README. Keep "Glow", "Glowmarkt" and "Bright" in the description and
+   README so people searching for them still find it. Existing history stays
    under the old statistic names and is back-filled again under the new ones.
 2. **"Add to your Energy dashboard?"** as an opt-in step at the end of setup,
    plus a **Repairs fix button** for people who skipped it. It only adds

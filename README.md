@@ -5,6 +5,11 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
 even when Glowmarkt receives the data hours late.
 
+**Where it works:** smart meters in **Great Britain** (England, Scotland and
+Wales) that send their data over the DCC, the national smart meter network.
+**Northern Ireland isn't covered**, because its meters aren't on the DCC. You
+need a free Bright account first: see [Before you start](#before-you-start-a-bright-account).
+
 > **Status: beta (0.1.x).** It runs daily on the author's own account and has
 > a full test suite, but that is one account, one property and one tariff.
 > Please install it alongside your current Glow integration at first, and
@@ -75,8 +80,9 @@ alongside this one.
 
 - **Cloud only**, using your Bright app email and password. If Glowmarkt is
   down or slow, imports wait and the next poll tries again.
-- **UK smart meters reached through the DCC**, set up in the Bright app.
-  Costs are in pounds.
+- **Great Britain only** (England, Scotland, Wales): smart meters that send
+  data over the DCC (SMETS2, or SMETS1 meters that have been moved onto the
+  DCC), set up in the Bright app. Not Northern Ireland. Costs are in pounds.
 - **Data is hours late**, so "today" starts low and catches up. The "latest
   data" sensor says how far behind it is.
 - **Export only if your supplier sends it.** Many accounts have none, and
@@ -89,6 +95,29 @@ alongside this one.
   and choose it as the cost source if that matters.
 - **First import takes a while:** about 20 seconds per meter for six months.
 - **Home Assistant 2026.9 or later.**
+
+## Before you start: a Bright account
+
+The integration reads your data from Hildebrand's Glowmarkt service, so you
+need a free account with **Bright**, Hildebrand's app. You don't need any Glow
+hardware.
+
+1. **Get the Bright app** (iPhone or Android), or use Bright's website on a
+   computer.
+   > **Firefox:** at the time of writing, Bright's website doesn't work
+   > properly in Firefox. Use the app, or another browser such as Chrome, Edge
+   > or Safari.
+2. **Create an account** with your email address and a password. This is the
+   login you'll give Home Assistant later.
+3. **Add your home** and follow the steps to find your meters. Keep a recent
+   energy bill to hand, as you may be asked for details from it. Give your
+   consent for Bright to read your smart meter data.
+4. **Wait for data to appear in the Bright app.** Checking your meters and the
+   first readings can take anything from a few hours to a few days. Once you
+   can see your usage in Bright, carry on below.
+
+Your consent lasts a limited time. When it is about to run out, the
+integration warns you in **Settings → Repairs**, and you renew it in Bright.
 
 ## Installing
 
