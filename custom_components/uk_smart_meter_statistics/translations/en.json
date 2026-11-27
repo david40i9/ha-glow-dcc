@@ -122,7 +122,7 @@
     },
     "data_refused": {
       "title": "Glowmarkt refuses data for {property}",
-      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app. UK Smart Meter Statistics tries again once a day, or straight away if you reload it (Settings → Devices & services → UK Smart Meter Statistics → ⋮ → Reload). If you have moved, open Configure and choose “Ignore a property” to stop this warning."
+      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app. UK Smart Meter Statistics tries again once a day, or straight away if you reload it (Settings → Devices & services → UK Smart Meter Statistics → ⋮ → Reload). If you have moved, open Configure and choose “Ignore a property” to stop this warning. Also revoke your consent for that meter in the Bright app, as Hildebrand asks when you move out."
     },
     "consent_expiring": {
       "title": "Glowmarkt's access to your meter data ends soon",
