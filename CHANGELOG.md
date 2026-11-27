@@ -2,6 +2,10 @@
 
 ## 0.2.0
 
+- Diagnostics no longer include the IDs of properties you chose to ignore.
+- The "Re-check older gaps" action now says so, instead of quietly doing
+  nothing, when the option is turned off.
+
 - Setup now asks whether to add your statistics to the Energy dashboard (default
   No), and there is a matching entry under Configure. It only adds a grid and gas
   source when the dashboard has neither, and falls back to written steps if

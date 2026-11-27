@@ -21,7 +21,11 @@ from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    ServiceValidationError,
+)
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
@@ -36,6 +40,7 @@ from .const import (
     DATA_WELCOME,
     DOMAIN,
     OPT_IGNORED,
+    OPT_RECHECK_DAYS,
     SUPPORTED_CLASSIFIERS,
     device_name,
 )
@@ -97,7 +102,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
 
     async def _recheck_gaps(call: ServiceCall) -> None:
-        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        entries = [
+            entry
+            for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+            if int(entry.options.get(OPT_RECHECK_DAYS, 0) or 0) > 0
+        ]
+        if not entries:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="recheck_off")
+        for entry in entries:
             await entry.runtime_data.importer.async_recheck_now()
 
     hass.services.async_register(DOMAIN, SERVICE_RECHECK_GAPS, _recheck_gaps)

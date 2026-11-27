@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.loader import async_get_integration
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -220,3 +222,31 @@ async def test_energy_dashboard_step_runs_once_after_the_first_import(
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)
         assert add.call_count == 1
+
+
+async def test_diagnostics_hide_ignored_property_ids(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    entry = _entry(hass)
+    hass.config_entries.async_update_entry(entry, options={"ignored_properties": [OLD_PROPERTY]})
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    diag = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    assert OLD_PROPERTY not in str(diag)
+    assert diag["options"]["ignored_properties"] == "**REDACTED**"
+
+
+async def test_recheck_action_says_so_when_the_option_is_off(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    entry = _entry(hass)
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "recheck_gaps", {}, blocking=True)
