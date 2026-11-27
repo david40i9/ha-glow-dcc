@@ -249,9 +249,11 @@ Each property's device has, for each meter:
 | *Meter* last half hour | kWh in the newest half hour, with the last 24 hours of half hours as a `readings` attribute for charts |
 | *Meter* latest data | When the newest half hour Glowmarkt holds ended. Its attributes say how many half hours in the 24 hours before that are still missing, and when the first gap is |
 | *Meter* no new data | On when the newest data is more than a day old |
-| *Meter* meter reading (estimated) | Electricity only: a reading you enter plus the usage since |
+| *Meter* meter reading (estimated) | Electricity import and export only, not gas: a reading you enter plus the usage since |
 
-(Export has usage, latest data and meter reading only.) Smart meter data is
+Gas has no meter reading, and export has no cost, unit rate or standing
+charge. That makes about 10 sensors for import, 9 for gas and 6 for export.
+Smart meter data is
 hours late, so "today" starts low and catches up. Use these for cards and automations, not
 for the Energy dashboard: use the statistics above there. The unit rate can
 also be used as the Energy dashboard's "entity with the current price".
