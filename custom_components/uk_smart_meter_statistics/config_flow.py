@@ -36,7 +36,7 @@ from .api import (
     GlowmarktClient,
     GlowmarktError,
 )
-from .const import DOMAIN, SUPPORTED_CLASSIFIERS
+from .const import DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS
 from .statistics import REPRICE_ALL, REPRICE_FROM, REPRICE_KEEP
 from .tariff import (
     OPT_COST_SOURCE,
@@ -206,7 +206,45 @@ class GlowDccOptionsFlow(OptionsFlow):
         options = ["add_tariff", "cost_source"]
         if self.config_entry.options.get(OPT_TARIFFS):
             options.insert(1, "remove_tariff")
+        if self._properties():
+            options.append("ignore_properties")
         return self.async_show_menu(step_id="init", menu_options=options)
+
+    def _properties(self) -> dict[str, str]:
+        """Every property on the account: virtual entity ID to display name."""
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        found = getattr(runtime, "all_virtual_entities", None) or []
+        return {entity.ve_id: entity.name or "Smart meter" for entity in found}
+
+    async def async_step_ignore_properties(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose properties to leave out (for example one that is not yours any more)."""
+        properties = self._properties()
+        current = [
+            ve_id for ve_id in self.config_entry.options.get(OPT_IGNORED, []) if ve_id in properties
+        ]
+        if user_input is not None:
+            data = dict(self.config_entry.options)
+            data[OPT_IGNORED] = list(user_input[OPT_IGNORED])
+            return self.async_create_entry(data=data)
+        return self.async_show_form(
+            step_id="ignore_properties",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(OPT_IGNORED, default=current): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(value=ve_id, label=name)
+                                for ve_id, name in properties.items()
+                            ],
+                            multiple=True,
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
+        )
 
     def _save(self, tariffs: dict[str, Any], sources: dict[str, str]) -> ConfigFlowResult:
         data = dict(self.config_entry.options)

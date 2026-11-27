@@ -42,6 +42,9 @@ MAX_WINDOW: Final[dict[str, timedelta]] = {
     "P1Y": timedelta(days=366),
 }
 
+# Options key: ids of properties the user chose to leave out (e.g. an old address).
+OPT_IGNORED: Final = "ignored_properties"
+
 # Devices and statistics start with this, so their names (and the entity IDs
 # made from them) can't be mixed up with other Glow integrations, which name
 # everything after the Bright property ("DCC Sourced ...").

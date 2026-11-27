@@ -17,7 +17,7 @@ Agreed with the maintainer on 27 Nov 2026.
 3. **Clear entity names**: done in 0.2.0. Devices are "Smart meter -
    *property*" and entity IDs start with `smart_meter_`, so they don't clash
    with the "DCC Sourced ..." names used by other Glow integrations.
-4. **"Ignore this property"** option (for an old address whose data Glowmarkt
+4. **"Ignore this property"** option (done) (for an old address whose data Glowmarkt
    refuses), instead of a permanent warning and unavailable sensors.
 5. **First-run help:** a next-steps note after setup, and a "first 10 minutes"
    section at the top of the README.

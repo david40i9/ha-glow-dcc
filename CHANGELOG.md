@@ -2,6 +2,9 @@
 
 ## 0.2.0
 
+- New **Ignore a property** option under Configure, for an address you have moved
+  from. It removes that property's devices and warnings and stops importing it.
+
 - **Renamed to "UK Smart Meter Statistics".** The internal name changed from
   `ha_glow_dcc` to `uk_smart_meter_statistics`, so Home Assistant treats this as
   a new integration. Remove the old "Glow DCC" entry, replace the
