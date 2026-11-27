@@ -77,6 +77,7 @@ from .const import (
     CLASSIFIER_GAS,
     CLASSIFIER_GAS_COST,
     DOMAIN,
+    NAME_PREFIX,
 )
 from .meter_reading import READING_METERS, MeterReadingStore, estimate
 from .reprice import RepriceStore
@@ -293,7 +294,7 @@ def build_rows(hours: dict[datetime, float], base_sum: float) -> list[StatisticD
 
 def metadata(series: Series, resource_id: str, property_name: str) -> StatisticMetaData:
     """Recorder metadata for one series."""
-    name = f"Glow {series.label}"
+    name = f"{NAME_PREFIX} {series.label}"
     if property_name:
         name = f"{name} ({property_name})"
     return StatisticMetaData(
