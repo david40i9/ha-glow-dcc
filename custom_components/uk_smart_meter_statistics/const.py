@@ -1,11 +1,11 @@
-"""Constants for the Glow DCC integration."""
+"""Constants for the UK Smart Meter Statistics integration."""
 
 from __future__ import annotations
 
 from datetime import timedelta
 from typing import Final
 
-DOMAIN: Final = "ha_glow_dcc"
+DOMAIN: Final = "uk_smart_meter_statistics"
 
 API_BASE_URL: Final = "https://api.glowmarkt.com/api/v0-1"
 

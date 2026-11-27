@@ -14,8 +14,8 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.ha_glow_dcc.const import DOMAIN
-from custom_components.ha_glow_dcc.meter_reading import MeterReading, estimate
+from custom_components.uk_smart_meter_statistics.const import DOMAIN
+from custom_components.uk_smart_meter_statistics.meter_reading import MeterReading, estimate
 
 from .conftest import load_fixture
 from .test_sensor import ELEC, HALVES, NOW, _setup

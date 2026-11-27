@@ -21,9 +21,9 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.ha_glow_dcc.api import Reading
-from custom_components.ha_glow_dcc.const import DOMAIN
-from custom_components.ha_glow_dcc.statistics import (
+from custom_components.uk_smart_meter_statistics.api import Reading
+from custom_components.uk_smart_meter_statistics.const import DOMAIN
+from custom_components.uk_smart_meter_statistics.statistics import (
     PAIRINGS,
     MeterSummary,
     StatisticsImporter,
@@ -41,7 +41,7 @@ ELEC = "00000000-0000-4000-8000-000000000004"
 ELEC_COST = "00000000-0000-4000-8000-000000000002"
 GAS = "00000000-0000-4000-8000-000000000008"
 GAS_COST = "00000000-0000-4000-8000-000000000006"
-STATISTICS = "custom_components.ha_glow_dcc.statistics"
+STATISTICS = "custom_components.uk_smart_meter_statistics.statistics"
 ELEC_SID = statistic_id(PAIRINGS[0].usage, ELEC)
 COST_SID = statistic_id(PAIRINGS[0].cost, ELEC_COST)  # type: ignore[arg-type]
 NOW = datetime(2026, 11, 5, 10, 20, tzinfo=UTC)
@@ -59,7 +59,10 @@ def _readings(name: str) -> list[Reading]:
 
 
 def test_statistic_ids_are_valid() -> None:
-    assert ELEC_SID == "ha_glow_dcc:electricity_import_00000000_0000_4000_8000_000000000004"
+    assert (
+        ELEC_SID
+        == "uk_smart_meter_statistics:electricity_import_00000000_0000_4000_8000_000000000004"
+    )
     for pairing in PAIRINGS:
         assert valid_statistic_id(statistic_id(pairing.usage, ELEC))
         if pairing.cost:

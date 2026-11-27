@@ -1,6 +1,6 @@
-"""Glow DCC: smart meter data from the Hildebrand Glowmarkt (Bright) API.
+"""UK Smart Meter Statistics: smart meter data from the Hildebrand Glowmarkt (Bright) API.
 
-The domain is ``ha_glow_dcc`` so it can be installed next to the existing
+The domain is ``uk_smart_meter_statistics`` so it can be installed next to the existing
 ``hildebrandglow_dcc`` integration without either one touching the other.
 
 It logs in, finds your meters, shows one device per property and imports
@@ -122,7 +122,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
         device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, entity.ve_id)},
-            name=entity.name or "Glow DCC",
+            name=entity.name or "UK Smart Meter Statistics",
             manufacturer="Hildebrand Glowmarkt",
             model="DCC smart meter data",
             entry_type=dr.DeviceEntryType.SERVICE,

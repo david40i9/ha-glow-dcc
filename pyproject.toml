@@ -1,6 +1,6 @@
 [project]
 name = "ha-glow-dcc"
-version = "0.1.7"
+version = "0.2.0"
 description = "Home Assistant integration for DCC smart meter data from the Hildebrand Glowmarkt (Bright) API"
 license = "MIT"
 requires-python = ">=3.13"
@@ -9,7 +9,7 @@ requires-python = ">=3.13"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-addopts = "--cov=custom_components.ha_glow_dcc --cov-report=term-missing --cov-fail-under=90"
+addopts = "--cov=custom_components.uk_smart_meter_statistics --cov-report=term-missing --cov-fail-under=90"
 
 [tool.ruff]
 target-version = "py313"

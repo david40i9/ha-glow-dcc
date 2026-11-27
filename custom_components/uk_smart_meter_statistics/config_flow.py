@@ -1,4 +1,4 @@
-"""Config flow for Glow DCC: set up from Settings > Devices & services."""
+"""Config flow for UK Smart Meter Statistics: set up from Settings > Devices & services."""
 
 from __future__ import annotations
 

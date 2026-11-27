@@ -13,7 +13,7 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.ha_glow_dcc.const import DOMAIN
+from custom_components.uk_smart_meter_statistics.const import DOMAIN
 
 from .conftest import load_fixture
 from .helpers import ACCOUNT_ID, FIRST_TIME, mock_account

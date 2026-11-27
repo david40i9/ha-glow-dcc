@@ -17,7 +17,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 )
 from yarl import URL
 
-from custom_components.ha_glow_dcc.api import (
+from custom_components.uk_smart_meter_statistics.api import (
     GlowmarktAuthError,
     GlowmarktClient,
     GlowmarktConnectionError,
@@ -25,7 +25,7 @@ from custom_components.ha_glow_dcc.api import (
     GlowmarktRequestError,
     RateWindow,
 )
-from custom_components.ha_glow_dcc.const import API_BASE_URL, BRIGHT_APPLICATION_ID
+from custom_components.uk_smart_meter_statistics.const import API_BASE_URL, BRIGHT_APPLICATION_ID
 
 from .conftest import load_fixture
 

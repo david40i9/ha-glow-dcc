@@ -6,13 +6,9 @@ Plans, not promises. Open an issue if something here matters to you.
 
 Agreed with the maintainer on 27 Nov 2026.
 
-1. **Rename to "UK Smart Meter Statistics"** (before going public, because a
-   domain change after launch breaks everyone's setup). Proposed domain:
-   `uk_smart_meter_statistics`, still to be confirmed. This changes the folder,
-   manifest, statistic IDs, repository name and README (including the
-   "Devices & services → Glow DCC → Configure" path, which uses the old name
-   until then). Existing history stays
-   under the old statistic names and is back-filled again under the new ones.
+1. **Rename to "UK Smart Meter Statistics"**: done in 0.2.0 (internal name
+   `uk_smart_meter_statistics`). Existing "Glow DCC" installs need to remove the
+   old entry and add the new one; see the CHANGELOG.
 2. **"Add to your Energy dashboard?"** as an opt-in step at the end of setup,
    plus a **Repairs fix button** for people who skipped it. It only adds
    sources, never replaces or removes any, and defaults to "don't change" if a
@@ -35,7 +31,7 @@ Decided against: hiding the less-used sensors by default.
 ## Before going public (to do)
 
 - [ ] Merge the privacy sweep and README (#18).
-- [ ] Do the rename (item 1 above) before the repository goes public.
+- [x] Do the rename (item 1 above) before the repository goes public.
 - [ ] Decide what to do about PR edit histories that still hold old
       session links (GitHub Support can clear them).
 - [ ] Read Glowmarkt's terms of use for the API and check this kind of use

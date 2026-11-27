@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+- **Renamed to "UK Smart Meter Statistics".** The internal name changed from
+  `ha_glow_dcc` to `uk_smart_meter_statistics`, so Home Assistant treats this as
+  a new integration. Remove the old "Glow DCC" entry, replace the
+  `custom_components/ha_glow_dcc` folder with `custom_components/uk_smart_meter_statistics`,
+  restart, and add the integration again. Cost and usage history are
+  fetched again under the new statistic names; history written under the old
+  names stays where it is and is no longer updated.
+- The README now says it works for smart meters in Great Britain on the DCC
+  (not Northern Ireland), and explains how to get a Bright account.
+
 ## 0.1.7
 
 - Changing your tariff or cost source no longer wipes the cost history. Only

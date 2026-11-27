@@ -98,7 +98,7 @@
   "issues": {
     "cost_mismatch": {
       "title": "Glowmarkt's {meter} cost doesn't match your tariff",
-      "description": "For {property}, Glowmarkt priced {meter} on {day} at {glow}, but your tariff gives {tariff} (unit charges only, before the standing charge). {days} recent day(s) disagree by more than 5%.\n\nGlowmarkt's tariff for your meter may be wrong. To price this meter from your tariff instead, go to Settings → Devices & services → Glow DCC → Configure → Choose where cost comes from. This warning clears itself when the costs agree again."
+      "description": "For {property}, Glowmarkt priced {meter} on {day} at {glow}, but your tariff gives {tariff} (unit charges only, before the standing charge). {days} recent day(s) disagree by more than 5%.\n\nGlowmarkt's tariff for your meter may be wrong. To price this meter from your tariff instead, go to Settings → Devices & services → UK Smart Meter Statistics → Configure → Choose where cost comes from. This warning clears itself when the costs agree again."
     },
     "stale_data": {
       "title": "No new {meter} data for {property}",
@@ -106,7 +106,7 @@
     },
     "data_refused": {
       "title": "Glowmarkt refuses data for {property}",
-      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app. Glow DCC tries again once a day, or straight away if you reload it (Settings → Devices & services → Glow DCC → ⋮ → Reload). If you have moved, you can ignore this warning."
+      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app. UK Smart Meter Statistics tries again once a day, or straight away if you reload it (Settings → Devices & services → UK Smart Meter Statistics → ⋮ → Reload). If you have moved, you can ignore this warning."
     },
     "consent_expiring": {
       "title": "Glowmarkt's access to your meter data ends soon",
