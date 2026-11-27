@@ -193,3 +193,30 @@ async def test_an_existing_install_gets_no_welcome_note(
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)
         create.assert_not_called()
+
+
+async def test_energy_dashboard_step_runs_once_after_the_first_import(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    entry = _entry(hass)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "add_to_energy": True})
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    with (
+        patch(
+            "custom_components.uk_smart_meter_statistics.async_add_to_energy_dashboard",
+            return_value="added",
+        ) as add,
+        patch(
+            "custom_components.uk_smart_meter_statistics.persistent_notification.async_create"
+        ) as create,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert add.call_count == 1
+        assert "Energy dashboard" in create.call_args.kwargs["title"]
+        assert "add_to_energy" not in entry.data
+
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert add.call_count == 1

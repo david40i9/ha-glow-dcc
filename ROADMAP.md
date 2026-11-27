@@ -9,8 +9,9 @@ Agreed with the maintainer on 27 Nov 2026.
 1. **Rename to "UK Smart Meter Statistics"**: done in 0.2.0 (internal name
    `uk_smart_meter_statistics`). Existing "Glow DCC" installs need to remove the
    old entry and add the new one; see the CHANGELOG.
-2. **"Add to your Energy dashboard?"** as an opt-in step at the end of setup,
-   plus a **Repairs fix button** for people who skipped it. It only adds
+2. **"Add to your Energy dashboard?"** (done) as an opt-in step at setup, plus
+   an entry under Configure for people who skipped it (a Repairs fix button was
+   dropped as unnecessary). It only adds
    sources, never replaces or removes any, and defaults to "don't change" if a
    grid or gas source already exists. If Home Assistant's internal energy code
    changes, it falls back to step-by-step instructions.

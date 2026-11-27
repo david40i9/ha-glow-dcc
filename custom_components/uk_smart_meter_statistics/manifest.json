@@ -1,6 +1,9 @@
 {
   "domain": "uk_smart_meter_statistics",
   "name": "UK Smart Meter Statistics",
+  "after_dependencies": [
+    "energy"
+  ],
   "codeowners": [
     "@david40i9"
   ],

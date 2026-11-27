@@ -63,3 +63,6 @@ DATA_WELCOME: Final = "show_welcome"
 OPT_RECHECK_DAYS: Final = "recheck_days"
 RECHECK_CHOICES: Final = (0, 30, 90, 365)
 DEFAULT_RECHECK_DAYS: Final = 30
+
+# Set in a new entry's data when the user asked to add the statistics to the Energy dashboard.
+DATA_ADD_ENERGY: Final = "add_to_energy"

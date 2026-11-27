@@ -15,6 +15,13 @@
         "data": {
           "password": "Password"
         }
+      },
+      "energy": {
+        "title": "Energy dashboard",
+        "description": "Add your electricity (and gas) statistics to the Energy dashboard for you? This only happens if the dashboard has no grid or gas source yet, so it never changes an existing set-up. You can also do it later under Configure.",
+        "data": {
+          "add_to_energy": "Add to the Energy dashboard"
+        }
       }
     },
     "error": {
@@ -53,7 +60,8 @@
           "remove_tariff": "Remove tariff periods",
           "cost_source": "Choose where cost comes from",
           "ignore_properties": "Ignore a property",
-          "recheck_gaps": "Re-check older gaps"
+          "recheck_gaps": "Re-check older gaps",
+          "add_to_energy": "Add to the Energy dashboard"
         }
       },
       "ignore_properties": {
@@ -103,12 +111,21 @@
         "data": {
           "recheck_days": "How far back to look"
         }
+      },
+      "add_to_energy": {
+        "title": "Add to the Energy dashboard",
+        "description": "Adds your electricity import (with export if there is any) and gas statistics as the grid and gas sources. Nothing is added if the dashboard already has a grid or gas source. Select Submit to go ahead."
       }
     },
     "error": {
       "offpeak_incomplete": "Fill in all three off-peak fields, or leave all three empty.",
       "offpeak_empty": "Off-peak start and end can't be the same time.",
       "no_tariff": "Add a tariff period for this meter first."
+    },
+    "abort": {
+      "energy_added": "Added. Your electricity (and gas) statistics are now on the Energy dashboard.",
+      "energy_already_set_up": "Your Energy dashboard already has a grid or gas source, so it was left alone. Edit it under Settings → Dashboards → Energy to use the \"Smart meter\" statistics.",
+      "energy_unavailable": "The statistics could not be added automatically. Add them under Settings → Dashboards → Energy."
     }
   },
   "issues": {
