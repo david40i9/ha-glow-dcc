@@ -461,11 +461,14 @@ async def test_stale_meter_is_not_refetched_every_poll(
     # ...and it is reported: a Repairs warning and the "no new data" sensor.
     await hass.async_block_till_done()
     assert any(i.startswith("stale_") for i in _issue_ids(hass))
-    assert hass.states.get("binary_sensor.dcc_sourced_electricity_import_no_new_data").state == "on"
-    latest = hass.states.get("sensor.dcc_sourced_electricity_import_latest_data")
+    assert (
+        hass.states.get("binary_sensor.glow_dcc_sourced_electricity_import_no_new_data").state
+        == "on"
+    )
+    latest = hass.states.get("sensor.glow_dcc_sourced_electricity_import_latest_data")
     assert latest.state == "2026-11-03T13:00:00+00:00"
     # Nothing has arrived for days, so "today" is unknown rather than 0.
-    assert hass.states.get("sensor.dcc_sourced_electricity_import_today").state == "unknown"
+    assert hass.states.get("sensor.glow_dcc_sourced_electricity_import_today").state == "unknown"
 
 
 # ---------------------------------------------------------- tariff and cost

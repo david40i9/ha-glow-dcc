@@ -102,4 +102,4 @@ async def test_reading_checks(
     await _set(hass, reading=1, taken_at="2026-11-04 09:00:00")
     assert hass.states.get(READING).attributes["reading_taken_at"] == "2026-11-04T09:00:00+00:00"
     # Gas meters read in cubic metres, so gas has no estimated reading.
-    assert hass.states.get("sensor.dcc_sourced_gas_meter_reading_estimated") is None
+    assert hass.states.get("sensor.glow_dcc_sourced_gas_meter_reading_estimated") is None

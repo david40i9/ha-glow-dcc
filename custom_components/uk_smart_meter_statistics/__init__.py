@@ -87,6 +87,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def device_name(property_name: str | None) -> str:
+    """Device name, and so the entity ID prefix. "Glow ..." avoids clashing with others."""
+    return f"Glow {property_name}" if property_name else "Glow smart meter"
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool:
     """Log in, find the meters and register a device for each property."""
     client = GlowmarktClient(
@@ -122,7 +127,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
         device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, entity.ve_id)},
-            name=entity.name or "UK Smart Meter Statistics",
+            name=device_name(entity.name),
             manufacturer="Hildebrand Glowmarkt",
             model="DCC smart meter data",
             entry_type=dr.DeviceEntryType.SERVICE,
