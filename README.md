@@ -25,9 +25,7 @@ use (cheap-rate charging, heating, batteries) is the most affected.
 
 This integration writes **long-term statistics** instead, stamped with the
 hour the energy was used, and re-reads the last 7 days on every poll so late
-data is slotted in and the totals after it are corrected. On the author's
-account that brought the daily total from about 57% to about 99% of what an
-inverter's own meter recorded.
+data is slotted in and the totals after it are corrected.
 
 It also prices things properly: standing charge per day, two-rate tariffs with
 dated price changes, and a daily cross-check of Glowmarkt's own cost against
@@ -142,27 +140,33 @@ tariff and meter readings are kept. **Removing:** delete the entry under
 restart. The statistics it wrote stay in your history, and your other Glow
 integration is never affected.
 
-## Comparing it with your current integration
+## Checking the numbers
 
 1. Open **Developer tools → Statistics** and search for "Glow".
 2. Add a **Statistics graph** card (period **Day**, stat type **Change**) and
-   compare each day with your bill, supplier app or current sensors. Check the
-   days after a night of heavy use.
-3. When happy, switch the Energy dashboard source. Old history stays where it
-   was.
+   compare a few days with your bill or your supplier's app. Days after a
+   night of heavy use are the best test.
+3. If you already have another energy source on the Energy dashboard (another
+   integration, an inverter or a clamp meter), compare against that too before
+   you switch. Old history stays where it was.
 
 ## Statistics it writes
 
-For each property, one statistic per data stream, updated a few minutes after
-every half hour (:07 and :37):
+For each property, one statistic per data stream. Each is named after the
+property, for example "Glow electricity import (*your property*)".
 
-| Statistic | Unit |
-|---|---|
-| Glow electricity import | kWh |
-| Glow electricity import cost | GBP |
-| Glow electricity export (only if your account has an export feed) | kWh |
-| Glow gas | kWh |
-| Glow gas cost | GBP |
+| Statistic | Unit | Resolution | Updated | When it appears |
+|---|---|---|---|---|
+| Glow electricity import | kWh | 1 hour | :07 and :37 past each hour | Always, if you have electricity |
+| Glow electricity import cost | GBP | 1 hour | :07 and :37 | If Glowmarkt has cost data or you enter a tariff |
+| Glow electricity export | kWh | 1 hour | :07 and :37 | Only if your account has an export feed |
+| Glow gas | kWh | 1 hour | :07 and :37 | If you have gas |
+| Glow gas cost | GBP | 1 hour | :07 and :37 | If Glowmarkt has gas cost data or you enter a gas tariff |
+
+Each statistic gets a new row only once readings for that hour have reached
+Glowmarkt, usually 2 to 8 hours after the event. A statistic appears in
+Home Assistant only after its first row is written, so a meter with no data yet
+has none.
 
 Each hour is written when both of its half hours have arrived, at the hour the
 energy was used. The last 7 days are re-read on every poll, so data that turns
@@ -213,22 +217,28 @@ touches the past. If Home Assistant restarts part-way through a re-price it carr
 
 ## Sensors
 
-Each property's device has, for each meter:
+Each property's device has these sensors. *Meter* is "Electricity import",
+"Electricity export" or "Gas". All of them update after each import, at :07
+and :37 past each hour.
 
-| Sensor | Shows |
-|---|---|
-| *Meter* today | kWh so far today, as far as Glowmarkt has it |
-| *Meter* yesterday | kWh for yesterday |
-| *Meter* cost today / cost yesterday | £, including the standing charge |
-| *Meter* unit rate | £/kWh now: your tariff if entered, otherwise Glowmarkt's |
-| *Meter* standing charge | £ per day |
-| *Meter* last half hour | kWh in the newest half hour, with the last 24 hours of half hours as a `readings` attribute for charts |
-| *Meter* latest data | When the newest half hour Glowmarkt holds ended. Its attributes say how many half hours in the 24 hours before that are still missing, and when the first gap is |
-| *Meter* no new data | On when the newest data is more than a day old |
-| *Meter* meter reading (estimated) | Electricity only: a reading you enter plus the usage since |
+| Sensor | Shows | Import | Export | Gas |
+|---|---|:-:|:-:|:-:|
+| *Meter* today | kWh so far today, as far as Glowmarkt has it | ✓ | ✓ | ✓ |
+| *Meter* yesterday | kWh for yesterday | ✓ | ✓ | ✓ |
+| *Meter* cost today / cost yesterday | £, including the standing charge | ✓ | | ✓ |
+| *Meter* unit rate | £/kWh now: your tariff if entered, otherwise Glowmarkt's | ✓ | | ✓ |
+| *Meter* standing charge | £ per day | ✓ | | ✓ |
+| *Meter* last half hour | kWh in the newest half hour, with the last 24 hours of half hours as a `readings` attribute for charts | ✓ | ✓ | ✓ |
+| *Meter* latest data | When the newest half hour Glowmarkt holds ended. Its attributes say how many half hours in the 24 hours before that are still missing, and when the first gap is | ✓ | ✓ | ✓ |
+| *Meter* no new data | On when the newest data is more than a day old | ✓ | ✓ | ✓ |
+| *Meter* meter reading (estimated) | A reading you enter plus the usage since | ✓ | ✓ | |
 
-(Export has usage, latest data and meter reading only.) Smart meter data is
-hours late, so "today" starts low and catches up. Use these for cards and automations, not
+The sensors and the statistics come from the same readings, but they aren't
+the same thing. "Today" and "yesterday" are daily totals for cards and
+automations. The statistics are hourly history for the Energy dashboard. For
+example, "Electricity import today" should equal the day's total of the
+"Glow electricity import" statistic once all of that day's data has arrived.
+Smart meter data is hours late, so "today" starts low and catches up. Use these for cards and automations, not
 for the Energy dashboard: use the statistics above there. The unit rate can
 also be used as the Energy dashboard's "entity with the current price".
 
