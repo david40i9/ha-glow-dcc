@@ -30,7 +30,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
-from .const import DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS
+from .const import DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS, device_name
 from .meter_reading import MeterReadingStore
 from .reprice import RepriceStore
 from .statistics import StatisticsImporter
@@ -128,7 +128,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
         device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, entity.ve_id)},
-            name=entity.name or "UK Smart Meter Statistics",
+            name=device_name(entity.name),
             manufacturer="Hildebrand Glowmarkt",
             model="DCC smart meter data",
             entry_type=dr.DeviceEntryType.SERVICE,

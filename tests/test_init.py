@@ -51,7 +51,10 @@ async def test_setup_creates_a_device_per_property(
     assert entry.state is ConfigEntryState.LOADED
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-    assert sorted(d.name for d in devices if d.name) == ["DCC Sourced", "DCC Sourced (old)"]
+    assert sorted(d.name for d in devices if d.name) == [
+        "Smart meter - DCC Sourced",
+        "Smart meter - DCC Sourced (old)",
+    ]
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
@@ -115,7 +118,7 @@ async def test_an_ignored_property_gets_no_device(
     await hass.async_block_till_done(wait_background_tasks=True)
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-    assert [d.name for d in devices] == ["DCC Sourced"]
+    assert [d.name for d in devices] == ["Smart meter - DCC Sourced"]
     # It is still offered in the options, so it can be brought back.
     assert len(entry.runtime_data.all_virtual_entities) == 2
     assert len(entry.runtime_data.virtual_entities) == 1
@@ -147,7 +150,7 @@ async def test_ignoring_a_property_removes_it_and_unignoring_restores_it(
     await choose([OLD_PROPERTY])
     assert entry.options["ignored_properties"] == [OLD_PROPERTY]
     assert [d.name for d in dr.async_entries_for_config_entry(registry, entry.entry_id)] == [
-        "DCC Sourced"
+        "Smart meter - DCC Sourced"
     ]
 
     await choose([])

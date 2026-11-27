@@ -22,7 +22,7 @@ from .test_statistics import DAY, TARIFF, _half_hours, _mock_glow
 NOW = datetime(2026, 11, 4, 10, 10, tzinfo=UTC)
 # 3 Nov in full plus 4 Nov up to 10:00, 1 kWh per half hour at 7.5p.
 HALVES = 48 + 20
-ELEC = "sensor.dcc_sourced_electricity_import"
+ELEC = "sensor.smart_meter_dcc_sourced_electricity_import"
 
 
 async def _setup(
@@ -101,12 +101,13 @@ async def test_sensors_with_glowmarkt_tariff(
     assert len(readings) == 48
     assert readings[0] == {"start": "2026-11-03T10:00:00+00:00", "kwh": 1.0}
     assert readings[-1]["start"] == "2026-11-04T09:30:00+00:00"
-    no_new = hass.states.get("binary_sensor.dcc_sourced_electricity_import_no_new_data")
+    no_new = hass.states.get("binary_sensor.smart_meter_dcc_sourced_electricity_import_no_new_data")
     assert no_new.state == "off"
 
     # Gas has never sent data: its sensors are unknown, not 0.
-    assert hass.states.get("sensor.dcc_sourced_gas_today").state == "unknown"
-    assert hass.states.get("binary_sensor.dcc_sourced_gas_no_new_data").state == "unknown"
+    assert hass.states.get("sensor.smart_meter_dcc_sourced_gas_today").state == "unknown"
+    gas_flag = hass.states.get("binary_sensor.smart_meter_dcc_sourced_gas_no_new_data")
+    assert gas_flag.state == "unknown"
     assert _issue_ids(hass) == []
 
 

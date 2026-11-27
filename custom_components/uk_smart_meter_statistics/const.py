@@ -44,3 +44,13 @@ MAX_WINDOW: Final[dict[str, timedelta]] = {
 
 # Options key: ids of properties the user chose to leave out (e.g. an old address).
 OPT_IGNORED: Final = "ignored_properties"
+
+# Devices and statistics start with this, so their names (and the entity IDs
+# made from them) can't be mixed up with other Glow integrations, which name
+# everything after the Bright property ("DCC Sourced ...").
+NAME_PREFIX: Final = "Smart meter"
+
+
+def device_name(property_name: str | None) -> str:
+    """Device name for a Bright property, e.g. 'Smart meter - DCC Sourced'."""
+    return f"{NAME_PREFIX} - {property_name}" if property_name else NAME_PREFIX
