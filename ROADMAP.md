@@ -36,7 +36,7 @@ Decided against: hiding the less-used sensors by default.
 - [x] Do the rename (item 1 above) before the repository goes public.
 - [ ] Decide what to do about PR edit histories that still hold old
       session links (GitHub Support can clear them).
-- [ ] Read Glowmarkt's terms of use for the API and check this kind of use
+- [x] Read Glowmarkt's terms of use for the API and check this kind of use (done 27 Nov 2026: personal use via your own account is allowed; README now has a "Terms and fair use" section)
       is allowed.
 - [ ] Update the README's install steps for the first release (the HACS and
       by-hand instructions are provisional).

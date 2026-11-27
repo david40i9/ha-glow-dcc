@@ -143,6 +143,24 @@ alongside this one.
 - **First import takes a while:** about 20 seconds per meter for six months.
 - **Home Assistant 2026.9 or later.**
 
+## Terms and fair use
+
+This is an unofficial, free, personal-use tool. It uses your own Bright account
+to read your own data through the Glow service, which Hildebrand's terms of use
+allow for Glow-compatible apps. Please:
+
+- **Keep it personal.** Hildebrand's terms don't allow commercial use or resale
+  of the service. Don't use this for a business or resell its data.
+- **Be gentle.** It asks for half-hourly readings every 30 minutes and pauses
+  between requests on long history fetches. A longer "Re-check older gaps"
+  period means more requests, so leave it short unless you need it.
+- **Expect change.** Hildebrand may change limits or block accounts, and the
+  integration may stop working. Read their current terms yourself.
+- **Revoke consent when you move out.** Their terms ask you to revoke your
+  smart meter data consent as soon as possible after moving, in the Bright app
+  (or by emailing Hildebrand). "Ignore a property" only stops this integration
+  reading it; it does not revoke anything.
+
 ## Installing
 
 > These steps will change when the first release is published.
@@ -388,7 +406,8 @@ numbers and IDs. Please check anything else you paste for personal details.
 Thanks to HandyHat and jonandel for the original Glow integration for Home
 Assistant, to Hildebrand for the Glowmarkt API, and to the authors of other
 Glow forks whose endpoint lists helped as a starting point. This project is
-not affiliated with Hildebrand, Glowmarkt or the DCC.
+not affiliated with or endorsed by Hildebrand, Glowmarkt or the DCC. "Bright" and
+"Glow" belong to their owners.
 
 ## Licence
 
