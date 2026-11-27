@@ -44,6 +44,11 @@ async def test_user_flow_creates_entry(
     mock_account(aioclient_mock)
     flow_id = await _start(hass)
     result = await hass.config_entries.flow.async_configure(flow_id, USER_INPUT)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "energy"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"add_to_energy": False}
+    )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "user@example.com"
@@ -51,6 +56,7 @@ async def test_user_flow_creates_entry(
         CONF_USERNAME: "user@example.com",
         CONF_PASSWORD: "not-a-real-password",
         "show_welcome": True,
+        "add_to_energy": False,
     }
     assert result["options"] == {"recheck_days": 30}  # new installs check older gaps
     assert result["result"].unique_id == ACCOUNT_ID
@@ -68,6 +74,10 @@ async def test_bad_password_shows_error_and_can_retry(
     aioclient_mock.clear_requests()
     mock_account(aioclient_mock)
     result = await hass.config_entries.flow.async_configure(flow_id, USER_INPUT)
+    assert result["step_id"] == "energy"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"add_to_energy": False}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
@@ -282,3 +292,18 @@ async def test_recheck_gaps_choice_is_saved(hass: HomeAssistant) -> None:
     result = await hass.config_entries.options.async_configure(flow_id, {"recheck_days": "90"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["recheck_days"] == 90
+
+
+async def test_options_menu_offers_the_energy_dashboard_step(hass: HomeAssistant) -> None:
+    from unittest.mock import MagicMock, patch
+
+    entry = _loaded_entry(hass)
+    entry.runtime_data = MagicMock(virtual_entities=[object()], all_virtual_entities=[])
+    flow_id = await _open(hass, entry, "add_to_energy")
+    with patch(
+        "custom_components.uk_smart_meter_statistics.config_flow.async_add_to_energy_dashboard",
+        return_value="already_set_up",
+    ):
+        result = await hass.config_entries.options.async_configure(flow_id, {})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "energy_already_set_up"

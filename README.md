@@ -26,7 +26,10 @@ Once your Bright app shows your usage:
 2. **Wait a few minutes.** History is fetched in the background, so a long
    history takes longer. The newest day can look incomplete at first because
    Glowmarkt gets meter data hours late.
-3. **Add it to the Energy dashboard:** **Settings → Dashboards → Energy**, then
+3. **Add it to the Energy dashboard.** Setup asks whether to do this for you
+   (default No). It only adds anything if your dashboard has no grid or gas
+   source yet, and never changes one you already have. You can also do it
+   later under Configure. To do it by hand: **Settings → Dashboards → Energy**, then
    pick the "Smart meter electricity import" (and gas) statistics and their
    cost statistics for your grid and gas sources.
 4. **Enter your tariff** (optional but recommended) under the integration's
@@ -228,6 +231,8 @@ Configure** you can:
   price change; history is priced by the period each day falls in.
 - **Choose where cost comes from** for each meter: Glowmarkt's cost (the
   default) or your tariff.
+- **Add to the Energy dashboard:** adds your electricity (and gas) as the
+  grid and gas sources, but only if the dashboard has neither yet.
 - **Re-check older gaps:** once a day, go back over the last 30 days (or 90
   days, or a year) and fill in anything Glowmarkt received late. It is on
   (30 days) for new installs and off for existing ones. A longer period means

@@ -2,6 +2,11 @@
 
 ## 0.2.0
 
+- Setup now asks whether to add your statistics to the Energy dashboard (default
+  No), and there is a matching entry under Configure. It only adds a grid and gas
+  source when the dashboard has neither, and falls back to written steps if
+  Home Assistant's energy settings look unfamiliar.
+
 - New **Re-check older gaps** option (Configure): once a day, look back 30, 90 or
   365 days and fill in readings Glowmarkt has received late. On by default for
   new installs. An action of the same name runs it immediately.

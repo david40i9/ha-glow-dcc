@@ -31,7 +31,15 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
-from .const import DATA_WELCOME, DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS, device_name
+from .const import (
+    DATA_ADD_ENERGY,
+    DATA_WELCOME,
+    DOMAIN,
+    OPT_IGNORED,
+    SUPPORTED_CLASSIFIERS,
+    device_name,
+)
+from .energy import ADDED, ALREADY_SET_UP, UNAVAILABLE, async_add_to_energy_dashboard
 from .meter_reading import MeterReadingStore
 from .reprice import RepriceStore
 from .statistics import StatisticsImporter
@@ -149,7 +157,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
 
     # First import (and back-fill, on a new install) runs in the background so
     # Home Assistant start-up isn't held up. It is cancelled on unload.
-    entry.async_create_background_task(hass, importer.async_update(), f"{DOMAIN} first import")
+    entry.async_create_background_task(
+        hass, _first_import(hass, entry, importer, entities), f"{DOMAIN} first import"
+    )
     entry.async_on_unload(
         async_track_time_change(hass, importer.async_update, minute=list(POLL_MINUTES), second=0)
     )
@@ -189,6 +199,39 @@ gas sources.
 Statistics → Configure, so cost includes your standing charge.
 4. **Problems** (data stopped, permission about to run out) appear in \
 Settings → Repairs."""
+
+
+ENERGY_MESSAGES = {
+    ADDED: "Your electricity (and gas, if you have it) are now on the Energy dashboard. "
+    "Cost shows once the first import has finished.",
+    ALREADY_SET_UP: "Your Energy dashboard already has a grid or gas source, so it was left "
+    "alone. To use these statistics instead, edit it under Settings → Dashboards → Energy "
+    'and pick the "Smart meter" statistics.',
+    UNAVAILABLE: "The statistics could not be added to the Energy dashboard automatically. "
+    'Add them under Settings → Dashboards → Energy: pick the "Smart meter electricity '
+    'import" and gas statistics for your grid and gas sources.',
+}
+
+
+async def _first_import(
+    hass: HomeAssistant,
+    entry: GlowConfigEntry,
+    importer: StatisticsImporter,
+    entities: list[VirtualEntity],
+) -> None:
+    """The first import, then (if asked at setup) the Energy dashboard step, once."""
+    await importer.async_update()
+    if not entry.data.get(DATA_ADD_ENERGY):
+        return
+    outcome = await async_add_to_energy_dashboard(hass, entities, dict(entry.options))
+    persistent_notification.async_create(
+        hass,
+        ENERGY_MESSAGES[outcome],
+        title="UK Smart Meter Statistics: Energy dashboard",
+        notification_id=f"{DOMAIN}_energy_{entry.entry_id}",
+    )
+    data = {key: value for key, value in entry.data.items() if key != DATA_ADD_ENERGY}
+    hass.config_entries.async_update_entry(entry, data=data)
 
 
 def _show_welcome(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
@@ -242,6 +285,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> Non
     await MeterReadingStore(hass, entry.entry_id).async_remove()
     await RepriceStore(hass, entry.entry_id).async_remove()
     persistent_notification.async_dismiss(hass, f"{DOMAIN}_welcome_{entry.entry_id}")
+    persistent_notification.async_dismiss(hass, f"{DOMAIN}_energy_{entry.entry_id}")
     registry = ir.async_get(hass)
     for domain, issue_id in list(registry.issues):
         if domain == DOMAIN and entry.entry_id in issue_id:

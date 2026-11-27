@@ -37,6 +37,7 @@ from .api import (
     GlowmarktError,
 )
 from .const import (
+    DATA_ADD_ENERGY,
     DATA_WELCOME,
     DEFAULT_RECHECK_DAYS,
     DOMAIN,
@@ -45,6 +46,7 @@ from .const import (
     RECHECK_CHOICES,
     SUPPORTED_CLASSIFIERS,
 )
+from .energy import ADDED, ALREADY_SET_UP, async_add_to_energy_dashboard
 from .statistics import REPRICE_ALL, REPRICE_FROM, REPRICE_KEEP
 from .tariff import (
     OPT_COST_SOURCE,
@@ -105,6 +107,8 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     MINOR_VERSION = 1
 
+    _login: dict[str, str]
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> GlowDccOptionsFlow:
@@ -135,21 +139,31 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
             if account_id is not None:
                 await self.async_set_unique_id(account_id)
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=username,
-                    data={
-                        CONF_USERNAME: username,
-                        CONF_PASSWORD: user_input[CONF_PASSWORD],
-                        DATA_WELCOME: True,
-                    },
-                    options={OPT_RECHECK_DAYS: DEFAULT_RECHECK_DAYS},
-                )
+                self._login = {CONF_USERNAME: username, CONF_PASSWORD: user_input[CONF_PASSWORD]}
+                return await self.async_step_energy()
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
                 USER_SCHEMA, {CONF_USERNAME: (user_input or {}).get(CONF_USERNAME, "")}
             ),
             errors=errors,
+        )
+
+    async def async_step_energy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Second step: offer to add the statistics to the Energy dashboard."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="energy",
+                data_schema=vol.Schema({vol.Required(DATA_ADD_ENERGY, default=False): bool}),
+            )
+        return self.async_create_entry(
+            title=self._login[CONF_USERNAME],
+            data={
+                **self._login,
+                DATA_WELCOME: True,
+                DATA_ADD_ENERGY: bool(user_input[DATA_ADD_ENERGY]),
+            },
+            options={OPT_RECHECK_DAYS: DEFAULT_RECHECK_DAYS},
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -222,6 +236,8 @@ class GlowDccOptionsFlow(OptionsFlow):
         if self._properties():
             options.append("ignore_properties")
         options.append("recheck_gaps")
+        if self._entities():
+            options.append("add_to_energy")
         return self.async_show_menu(step_id="init", menu_options=options)
 
     async def async_step_recheck_gaps(
@@ -253,6 +269,25 @@ class GlowDccOptionsFlow(OptionsFlow):
                 }
             ),
         )
+
+    def _entities(self) -> list[Any]:
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        found = getattr(runtime, "virtual_entities", None)
+        return list(found) if isinstance(found, list) else []
+
+    async def async_step_add_to_energy(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add the statistics to the Energy dashboard, if it has no grid or gas yet."""
+        if user_input is None:
+            return self.async_show_form(step_id="add_to_energy", data_schema=vol.Schema({}))
+        outcome = await async_add_to_energy_dashboard(
+            self.hass, self._entities(), dict(self.config_entry.options)
+        )
+        reason = {ADDED: "energy_added", ALREADY_SET_UP: "energy_already_set_up"}.get(
+            outcome, "energy_unavailable"
+        )
+        return self.async_abort(reason=reason)
 
     def _properties(self) -> dict[str, str]:
         """Every property on the account: virtual entity ID to display name."""
