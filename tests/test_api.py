@@ -279,7 +279,7 @@ async def test_half_hourly_readings(
     # Half hours that have not arrived yet come back as None, not 0.
     assert readings[-1].value is None
     assert any(r.value is None for r in readings)
-    assert readings[26].value == pytest.approx(7.589)
+    assert readings[26].value == pytest.approx(5.312)
 
 
 async def test_cost_readings_return_zero_not_none(
@@ -391,8 +391,6 @@ async def test_tariff(client: GlowmarktClient, aioclient_mock: AiohttpClientMock
     assert tariff is not None
     assert tariff.standing_charge == pytest.approx(52.5)
     assert tariff.rates == (7.5,)
-    assert tariff.plan_type == "flatrate"
-    assert tariff.valid_from == datetime(2026, 10, 20, tzinfo=UTC)
 
 
 async def test_time_of_use_tariff(

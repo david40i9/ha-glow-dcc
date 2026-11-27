@@ -33,7 +33,7 @@
   statistics "Smart meter electricity import (*property*)" and so on, instead
   of the bare Bright property name and "Glow ...". Entity IDs start with
   `smart_meter_`, so they no longer look like those of other Glow
-  integrations ("dcc_sourced_..."). Statistic IDs are unchanged.
+  integrations ("dcc_sourced_...").
 - The README now says it works for smart meters in Great Britain on the DCC
   (not Northern Ireland), and explains how to get a Bright account.
 

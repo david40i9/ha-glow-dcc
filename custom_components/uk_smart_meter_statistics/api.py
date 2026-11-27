@@ -28,13 +28,13 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import aiohttp
 
-from .const import API_BASE_URL, BRIGHT_APPLICATION_ID, MAX_WINDOW
+from .const import API_BASE_URL, BRIGHT_APPLICATION_ID, MAX_READINGS_WINDOW
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -130,11 +130,8 @@ class Tariff:
     often wrong for time-of-use tariffs.
     """
 
-    valid_from: datetime | None
     standing_charge: float | None
     rates: tuple[float, ...]
-    plan_type: str | None
-    raw: Mapping[str, Any] = field(repr=False, compare=False, hash=False)
     windows: tuple[RateWindow, ...] = ()
 
     def rate_at(self, when: datetime) -> float | None:
@@ -204,24 +201,17 @@ class GlowmarktClient:
         session: aiohttp.ClientSession,
         username: str,
         password: str,
-        *,
-        base_url: str = API_BASE_URL,
-        application_id: str = BRIGHT_APPLICATION_ID,
-        timeout: aiohttp.ClientTimeout = DEFAULT_TIMEOUT,
     ) -> None:
         self._session = session
         self._username = username
         self._password = password
-        self._base_url = base_url.rstrip("/")
-        self._application_id = application_id
-        self._timeout = timeout
         self._token: str | None = None
         self._token_expires: datetime | None = None
         self._account_id: str | None = None
         self._auth_lock = asyncio.Lock()
 
     def __repr__(self) -> str:  # never show credentials
-        return f"<GlowmarktClient base_url={self._base_url!r}>"
+        return "<GlowmarktClient>"
 
     @property
     def account_id(self) -> str | None:
@@ -289,12 +279,12 @@ class GlowmarktClient:
         auth: bool = True,
     ) -> Any:
         headers = {
-            "applicationId": self._application_id,
+            "applicationId": BRIGHT_APPLICATION_ID,
             "Content-Type": "application/json",
         }
         if auth and self._token:
             headers["token"] = self._token
-        url = f"{self._base_url}{path}"
+        url = f"{API_BASE_URL}{path}"
         try:
             async with self._session.request(
                 method,
@@ -302,7 +292,7 @@ class GlowmarktClient:
                 params=params,
                 json=json,
                 headers=headers,
-                timeout=self._timeout,
+                timeout=DEFAULT_TIMEOUT,
             ) as resp:
                 status = resp.status
                 try:
@@ -392,22 +382,19 @@ class GlowmarktClient:
         resource_id: str,
         start: datetime,
         end: datetime,
-        period: str = "PT30M",
     ) -> list[Reading]:
-        """Fetch readings from ``start`` to ``end`` (inclusive) in one request.
+        """Fetch half-hourly readings from ``start`` to ``end`` (inclusive) in one request.
 
-        Both datetimes must be timezone-aware. The window must fit the period's
-        limit; use :meth:`get_readings_chunked` for longer ranges.
+        Both datetimes must be timezone-aware. The window must be at most 10
+        days; use :meth:`get_readings_chunked` for longer ranges.
         """
-        if period not in MAX_WINDOW:
-            raise ValueError(f"Unsupported period {period!r}")
         start_utc, end_utc = _to_utc(start), _to_utc(end)
         if end_utc < start_utc:
             raise ValueError("end is before start")
-        if end_utc - start_utc > MAX_WINDOW[period]:
-            raise ValueError(f"Window longer than {MAX_WINDOW[period]} for {period}")
+        if end_utc - start_utc > MAX_READINGS_WINDOW:
+            raise ValueError(f"Window longer than {MAX_READINGS_WINDOW}")
         params = {
-            "period": period,
+            "period": "PT30M",
             "function": "sum",
             "from": start_utc.strftime(_TIME_FORMAT),
             "to": end_utc.strftime(_TIME_FORMAT),
@@ -438,20 +425,17 @@ class GlowmarktClient:
         resource_id: str,
         start: datetime,
         end: datetime,
-        period: str = "PT30M",
         *,
         pause: float = 1.0,
     ) -> list[Reading]:
-        """Fetch a long range as several requests, oldest first.
+        """Fetch a long range as several 10-day requests, oldest first.
 
         Chunks do not overlap: each one ends one second before the next
         starts, because ``to`` is inclusive. ``pause`` seconds are waited
         between requests to stay gentle on the API.
         """
-        if period not in MAX_WINDOW:
-            raise ValueError(f"Unsupported period {period!r}")
         start_utc, end_utc = _to_utc(start), _to_utc(end)
-        step = MAX_WINDOW[period]
+        step = MAX_READINGS_WINDOW
         readings: list[Reading] = []
         chunk_start = start_utc
         first = True
@@ -460,7 +444,7 @@ class GlowmarktClient:
             if not first and pause:
                 await asyncio.sleep(pause)
             first = False
-            readings.extend(await self.get_readings(resource_id, chunk_start, chunk_end, period))
+            readings.extend(await self.get_readings(resource_id, chunk_start, chunk_end))
             chunk_start = chunk_end + timedelta(seconds=1)
         return readings
 
@@ -512,11 +496,8 @@ class GlowmarktClient:
             if not rates and isinstance(current.get("rate"), int | float):
                 rates.append(float(current["rate"]))
         return Tariff(
-            valid_from=_parse_iso(entry.get("from")),
             standing_charge=standing,
             rates=tuple(rates),
-            plan_type=str(entry["type"]) if entry.get("type") else None,
-            raw=entry,
             windows=tuple(windows),
         )
 

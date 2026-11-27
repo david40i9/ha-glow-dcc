@@ -31,16 +31,9 @@ SUPPORTED_CLASSIFIERS: Final = frozenset(
     }
 )
 
-# Largest window per request for each aggregation period (guide, page 11).
-# Asking for more than this returns HTTP 400.
-MAX_WINDOW: Final[dict[str, timedelta]] = {
-    "PT30M": timedelta(days=10),
-    "PT1H": timedelta(days=31),
-    "P1D": timedelta(days=31),
-    "P1W": timedelta(weeks=6),
-    "P1M": timedelta(days=366),
-    "P1Y": timedelta(days=366),
-}
+# Largest window of half-hourly readings per request (guide, page 11).
+# Asking for more returns HTTP 400.
+MAX_READINGS_WINDOW: Final = timedelta(days=10)
 
 # Options key: ids of properties the user chose to leave out (e.g. an old address).
 OPT_IGNORED: Final = "ignored_properties"
