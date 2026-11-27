@@ -52,7 +52,8 @@
           "add_tariff": "Add a tariff period",
           "remove_tariff": "Remove tariff periods",
           "cost_source": "Choose where cost comes from",
-          "ignore_properties": "Ignore a property"
+          "ignore_properties": "Ignore a property",
+          "recheck_gaps": "Re-check older gaps"
         }
       },
       "ignore_properties": {
@@ -94,6 +95,13 @@
         "description": "This change would price days that have already happened differently. Choose: from the first day affected (earlier days are kept), only from now on (nothing in the past changes), or rebuild all cost history for the meter (use this if a price was entered wrongly).",
         "data": {
           "mode": "What to do"
+        }
+      },
+      "recheck_gaps": {
+        "title": "Re-check older gaps",
+        "description": "Glowmarkt sometimes fills in readings days or weeks late. Once a day this goes back over the period you choose and fills in anything that has arrived since. Going further back means more requests to Glowmarkt each day, so a short period is kinder. You can also run it straight away with the \"Re-check older gaps\" action.",
+        "data": {
+          "recheck_days": "How far back to look"
         }
       }
     },
@@ -171,6 +179,10 @@
           "description": "When you read the meter. Leave empty for now. Matched to the nearest hour."
         }
       }
+    },
+    "recheck_gaps": {
+      "name": "Re-check older gaps",
+      "description": "Go back over the period chosen under Configure now, instead of waiting for the daily check, and fill in anything Glowmarkt has received since."
     }
   }
 }

@@ -15,13 +15,17 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+    AiohttpClientMockResponse,
+)
 
-from custom_components.uk_smart_meter_statistics.api import Reading
+from custom_components.uk_smart_meter_statistics.api import GlowmarktClient, Reading
 from custom_components.uk_smart_meter_statistics.const import DOMAIN
 from custom_components.uk_smart_meter_statistics.statistics import (
     PAIRINGS,
@@ -155,8 +159,11 @@ def _mock_glow(
         f"{BASE}/resource/{ELEC}/first-time", json={"data": {"firstTs": int(first.timestamp())}}
     )
     mocked.get(FIRST_TIME, json={"data": {}})  # gas: no data
-    mocked.get(re.compile(rf"/resource/{ELEC}/readings"), json=elec)
-    mocked.get(re.compile(rf"/resource/{ELEC_COST}/readings"), json=cost)
+    for resource, body in ((ELEC, elec), (ELEC_COST, cost)):
+        if callable(body):
+            mocked.get(re.compile(rf"/resource/{resource}/readings"), side_effect=body)
+        else:
+            mocked.get(re.compile(rf"/resource/{resource}/readings"), json=body)
     mocked.get(f"{BASE}/resource/{ELEC_COST}/tariff", json=load_fixture("tariff_elec_cost.json"))
     mocked.get(
         f"{BASE}/resource/{ELEC_COST}/tariff-list",
@@ -164,11 +171,12 @@ def _mock_glow(
     )
 
 
-async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+async def _setup(hass: HomeAssistant, options: dict[str, Any] | None = None) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=ACCOUNT_ID,
         data={CONF_USERNAME: "user@example.com", CONF_PASSWORD: "not-a-real-password"},
+        options=options or {},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -683,3 +691,121 @@ async def test_choosing_rebuild_clears_cost_history(
     with patch.object(StatisticsImporter, "_clear_statistics") as recorder:
         await _change_options(hass, entry, {"tariffs": {"electricity_import": [new_period]}}, "all")
         recorder.assert_called_once()
+
+
+@pytest.fixture
+def no_pause() -> Any:
+    """Long fetches wait a second between requests; tests needn't."""
+    original = GlowmarktClient.get_readings_chunked
+
+    async def quick(self: GlowmarktClient, *args: Any, **kwargs: Any) -> list[Reading]:
+        kwargs["pause"] = 0
+        return await original(self, *args, **kwargs)
+
+    with patch.object(GlowmarktClient, "get_readings_chunked", quick):
+        yield
+
+
+def _ranged(first: datetime, values: list[float | None]) -> Any:
+    """Answer a readings request with only the half hours inside its from/to."""
+
+    async def answer(method: str, url: Any, _data: Any) -> AiohttpClientMockResponse:
+        lo = datetime.fromisoformat(url.query["from"]).replace(tzinfo=UTC)
+        hi = datetime.fromisoformat(url.query["to"]).replace(tzinfo=UTC)
+        data = [
+            [int((first + timedelta(minutes=30 * i)).timestamp()), v]
+            for i, v in enumerate(values)
+            if lo <= first + timedelta(minutes=30 * i) <= hi
+        ]
+        return AiohttpClientMockResponse(method, url, json={"data": data})
+
+    return answer
+
+
+async def _gap_setup(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    options: dict[str, Any] | None = None,
+) -> tuple[MockConfigEntry, datetime, list[float | None]]:
+    """A nine-day-old gap that Glowmarkt fills in later."""
+    freezer.move_to(datetime(2026, 11, 12, 13, 10, tzinfo=UTC))
+    first = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    count = 2 * 24 * 9 + 6
+    values: list[float | None] = [1.0] * count
+    values[4] = values[5] = None
+    _mock_glow(aioclient_mock, _ranged(first, values), _ranged(first, [10.0] * count), first=first)
+    entry = await _setup(hass, options)
+    entry.runtime_data.importer.chunk_pause = 0
+    return entry, first, values
+
+
+async def _fill_gap(
+    aioclient_mock: AiohttpClientMocker, first: datetime, values: list[float | None]
+) -> None:
+    aioclient_mock.clear_requests()
+    filled = [1.0 if v is None else v for v in values]
+    _mock_glow(
+        aioclient_mock,
+        _ranged(first, filled),
+        _ranged(first, [10.0] * len(filled)),
+        first=first,
+    )
+
+
+async def test_an_old_gap_is_ignored_unless_rechecking_is_on(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    no_pause: None,
+) -> None:
+    entry, first, values = await _gap_setup(hass, aioclient_mock, freezer)
+    before = await _stats(hass, ELEC_SID)
+    await _fill_gap(aioclient_mock, first, values)
+    await entry.runtime_data.importer.async_update()
+    await async_wait_recording_done(hass)
+    assert await _stats(hass, ELEC_SID) == before  # older than the 7-day re-read
+
+
+async def test_rechecking_fills_an_old_gap_once_a_day(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    no_pause: None,
+) -> None:
+    entry, first, values = await _gap_setup(hass, aioclient_mock, freezer, {"recheck_days": 30})
+    before = await _stats(hass, ELEC_SID)
+    await _fill_gap(aioclient_mock, first, values)
+    importer = entry.runtime_data.importer
+    # Setting up checked once already; a day later it is due again.
+    freezer.tick(timedelta(days=1))
+    await importer.async_update()
+    await async_wait_recording_done(hass)
+    after = await _stats(hass, ELEC_SID)
+    assert len(after) == len(before) + 1
+    assert after[-1]["sum"] == pytest.approx(before[-1]["sum"] + 2)
+
+    # Done: the same day it isn't repeated, and a day later it is.
+    calls = len(aioclient_mock.mock_calls)
+    await importer.async_update()
+    assert len(aioclient_mock.mock_calls) - calls < 6  # just the ordinary re-read
+    usage = next(
+        r for r in entry.runtime_data.virtual_entities[0].resources if r.resource_id == ELEC
+    )
+    now = dt_util.utcnow()
+    assert importer._recheck_window(usage, now) is None
+    assert importer._recheck_window(usage, now + timedelta(days=1)) is not None
+
+
+async def test_recheck_now_action_runs_it_straight_away(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    no_pause: None,
+) -> None:
+    _entry, first, values = await _gap_setup(hass, aioclient_mock, freezer, {"recheck_days": 90})
+    before = await _stats(hass, ELEC_SID)
+    await _fill_gap(aioclient_mock, first, values)
+    await hass.services.async_call(DOMAIN, "recheck_gaps", {}, blocking=True)
+    await async_wait_recording_done(hass)
+    assert len(await _stats(hass, ELEC_SID)) == len(before) + 1

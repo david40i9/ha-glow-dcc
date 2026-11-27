@@ -20,7 +20,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -42,6 +42,7 @@ CATCHUP_MINUTES = (0, 30)
 POLL_MINUTES = (7, 37)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 SERVICE_SET_METER_READING = "set_meter_reading"
+SERVICE_RECHECK_GAPS = "recheck_gaps"
 ATTR_READING = "reading"
 ATTR_TAKEN_AT = "taken_at"
 
@@ -74,7 +75,7 @@ def supported(entities: list[VirtualEntity]) -> list[VirtualEntity]:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the "set meter reading" action (used on the meter reading sensor)."""
+    """Register the actions: set meter reading, and re-check older gaps now."""
     service.async_register_platform_entity_service(
         hass,
         DOMAIN,
@@ -86,6 +87,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         },
         func="async_set_meter_reading",
     )
+
+    async def _recheck_gaps(call: ServiceCall) -> None:
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            await entry.runtime_data.importer.async_recheck_now()
+
+    hass.services.async_register(DOMAIN, SERVICE_RECHECK_GAPS, _recheck_gaps)
     return True
 
 

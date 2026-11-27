@@ -21,7 +21,7 @@ Agreed with the maintainer on 27 Nov 2026.
    refuses), instead of a permanent warning and unavailable sensors.
 5. **First-run help** (done): a next-steps note after setup, and a "first 10 minutes"
    section at the top of the README.
-6. **Re-check older gaps:** a setup and Configure option, with a choice of how
+6. **Re-check older gaps** (done): a setup and Configure option, with a choice of how
    far back (30, 90 or 365 days) and how often (for example daily), on by
    default for new installs and off for existing ones. Plus a "re-check gaps
    now" action and diagnostics showing what it filled in. Today only the last 7

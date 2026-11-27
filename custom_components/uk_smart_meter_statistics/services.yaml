@@ -18,3 +18,5 @@ set_meter_reading:
       required: false
       selector:
         datetime:
+
+recheck_gaps: {}
