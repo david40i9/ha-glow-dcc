@@ -26,7 +26,7 @@ TWO_RATE = TariffPeriod(
     start=date(2026, 1, 1),
     standing_charge=50.0,
     unit_rate=30.0,
-    offpeak_rate=6.66,
+    offpeak_rate=7.5,
     offpeak_start=time(23, 0),
     offpeak_end=time(6, 0),
 )
@@ -40,9 +40,9 @@ def half_hours(start: datetime, count: int, kwh: float = 1.0) -> list[Reading]:
     ("clock", "rate"),
     [
         (time(22, 30), 30.0),
-        (time(23, 0), 6.66),
-        (time(0, 0), 6.66),
-        (time(5, 30), 6.66),
+        (time(23, 0), 7.5),
+        (time(0, 0), 7.5),
+        (time(5, 30), 7.5),
         (time(6, 0), 30.0),
         (time(12, 0), 30.0),
     ],
@@ -60,16 +60,16 @@ def test_offpeak_window_within_a_day() -> None:
 
 
 def test_flat_rate() -> None:
-    period = TariffPeriod(date(2026, 1, 1), 34.66, 8.1407)
+    period = TariffPeriod(date(2026, 1, 1), 35.5, 8.5)
     assert not period.has_offpeak
-    assert period.rate_at(time(23, 30)) == 8.1407
+    assert period.rate_at(time(23, 30)) == 8.5
 
 
 def test_round_trip_and_describe() -> None:
     assert TariffPeriod.from_dict(TWO_RATE.to_dict()) == TWO_RATE
-    flat = TariffPeriod(date(2026, 1, 1), 34.66, 8.1407)
+    flat = TariffPeriod(date(2026, 1, 1), 35.5, 8.5)
     assert TariffPeriod.from_dict(flat.to_dict()) == flat
-    assert TWO_RATE.describe() == "from 2026-01-01: 30p/kWh, 6.66p 23:00-06:00, 50p/day"
+    assert TWO_RATE.describe() == "from 2026-01-01: 30p/kWh, 7.5p 23:00-06:00, 50p/day"
 
 
 def test_periods_from_options_sorted_and_picked_by_date() -> None:
@@ -93,15 +93,15 @@ def test_offpeak_follows_the_clock_in_bst() -> None:
     readings = half_hours(datetime(2026, 7, 1, 21, tzinfo=UTC), 18)  # 21:00-06:00 UTC
     priced = _priced(readings)
     assert priced[datetime(2026, 7, 1, 21, tzinfo=UTC)] == pytest.approx(0.60)  # 22:00 BST
-    assert priced[datetime(2026, 7, 1, 22, tzinfo=UTC)] == pytest.approx(0.1332)  # 23:00 BST
-    assert priced[datetime(2026, 7, 2, 4, tzinfo=UTC)] == pytest.approx(0.1332)  # 05:00 BST
+    assert priced[datetime(2026, 7, 1, 22, tzinfo=UTC)] == pytest.approx(0.15)  # 23:00 BST
+    assert priced[datetime(2026, 7, 2, 4, tzinfo=UTC)] == pytest.approx(0.15)  # 05:00 BST
     assert priced[datetime(2026, 7, 2, 5, tzinfo=UTC)] == pytest.approx(0.60)  # 06:00 BST
 
 
 def test_offpeak_on_the_spring_clock_change() -> None:
     """29 Mar 2026: clocks go forward at 01:00 UTC; off-peak ends 06:00 BST = 05:00 UTC."""
     priced = _priced(half_hours(datetime(2026, 3, 29, 0, tzinfo=UTC), 14))
-    offpeak = [h.hour for h, v in sorted(priced.items()) if v == pytest.approx(0.1332)]
+    offpeak = [h.hour for h, v in sorted(priced.items()) if v == pytest.approx(0.15)]
     assert offpeak == [0, 1, 2, 3, 4]
     assert priced[datetime(2026, 3, 29, 5, tzinfo=UTC)] == pytest.approx(0.60)
 
@@ -109,7 +109,7 @@ def test_offpeak_on_the_spring_clock_change() -> None:
 def test_offpeak_on_the_autumn_clock_change() -> None:
     """24/25 Oct 2026: off-peak starts 23:00 BST (22:00 UTC), ends 06:00 GMT (06:00 UTC)."""
     priced = _priced(half_hours(datetime(2026, 10, 24, 21, tzinfo=UTC), 20))
-    offpeak = [h for h, v in sorted(priced.items()) if v == pytest.approx(0.1332)]
+    offpeak = [h for h, v in sorted(priced.items()) if v == pytest.approx(0.15)]
     assert offpeak[0] == datetime(2026, 10, 24, 22, tzinfo=UTC)
     assert offpeak[-1] == datetime(2026, 10, 25, 5, tzinfo=UTC)
     assert len(offpeak) == 8  # 7 hours on the clock plus the repeated 01:00

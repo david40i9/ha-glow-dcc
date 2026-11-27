@@ -97,7 +97,7 @@ class TariffPeriod:
         )
 
     def describe(self) -> str:
-        """Short label for menus, e.g. 'from 2026-10-20: 31.532p, 6.66p 23:00-06:00'."""
+        """Short label for menus, e.g. 'from 2026-10-20: 32.0p, 7.5p 23:00-06:00'."""
         text = f"from {self.start.isoformat()}: {self.unit_rate:g}p/kWh"
         if self.has_offpeak:
             assert self.offpeak_start is not None

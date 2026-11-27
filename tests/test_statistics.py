@@ -474,7 +474,7 @@ TARIFF = {
                 "start": "2026-01-01",
                 "standing_charge": 50.0,
                 "unit_rate": 30.0,
-                "offpeak_rate": 6.66,
+                "offpeak_rate": 7.5,
                 "offpeak_start": "23:00",
                 "offpeak_end": "06:00",
             }
@@ -482,9 +482,9 @@ TARIFF = {
     }
 }
 DAY = datetime(2026, 11, 3, tzinfo=UTC)  # GMT, so local midnight is 00:00 UTC
-# Your tariff for 48 x 1 kWh: 14 off-peak half hours at 6.66p, 34 peak at 30p.
-TARIFF_DAY_GBP = (14 * 6.66 + 34 * 30.0) / 100
-GLOW_DAY_GBP = 48 * 6.66 / 100  # Glowmarkt priced it all at 6.66p
+# Your tariff for 48 x 1 kWh: 14 off-peak half hours at 7.5p, 34 peak at 30p.
+TARIFF_DAY_GBP = (14 * 7.5 + 34 * 30.0) / 100
+GLOW_DAY_GBP = 48 * 7.5 / 100  # Glowmarkt priced it all at 7.5p
 
 
 async def _setup_with_options(
@@ -496,7 +496,7 @@ async def _setup_with_options(
     await hass.config.async_set_time_zone("Europe/London")
     freezer.move_to(datetime(2026, 11, 4, 10, 10, tzinfo=UTC))
     _mock_glow(
-        aioclient_mock, _half_hours(DAY, [1.0] * 48), _half_hours(DAY, [6.66] * 48), first=DAY
+        aioclient_mock, _half_hours(DAY, [1.0] * 48), _half_hours(DAY, [7.5] * 48), first=DAY
     )
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -523,10 +523,10 @@ async def test_glow_cost_plus_standing_charge_and_mismatch_warning(
     entry = await _setup_with_options(hass, aioclient_mock, freezer, TARIFF)
     cost = await _stats(hass, COST_SID)
     assert cost[0]["start"] == DAY.timestamp()
-    assert cost[0]["state"] == pytest.approx(2 * 0.0666 + 0.50)  # standing charge at midnight
+    assert cost[0]["state"] == pytest.approx(2 * 0.075 + 0.50)  # standing charge at midnight
     assert cost[-1]["sum"] == pytest.approx(GLOW_DAY_GBP + 0.50)
 
-    # Glowmarkt's £3.20 vs your tariff's £11.13 for the day: a Repairs warning.
+    # Glowmarkt's £3.60 vs your tariff's £11.25 for the day: a Repairs warning.
     assert _issue_ids(hass) == [f"cost_mismatch_{entry.entry_id}_electricity_import"]
     checks = entry.runtime_data.importer.cost_checks["electricity_import"]
     assert [c.day.isoformat() for c in checks] == ["2026-11-03"]
@@ -609,26 +609,26 @@ async def test_new_password_does_not_rebuild_cost_history(
 async def test_standing_charge_from_glow_when_no_tariff_entered(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Glowmarkt's tariff history: 54.05p from 12 Oct 2026, 51.05p from 20 Oct."""
+    """Glowmarkt's tariff history: 55.5p from 12 Oct 2026, 52.5p from 20 Oct."""
     await hass.config.async_set_time_zone("Europe/London")
     freezer.move_to(datetime(2026, 10, 21, 10, 10, tzinfo=UTC))
     first = datetime(2026, 10, 19, tzinfo=UTC)  # BST: local midnight is 23:00 UTC
     _mock_glow(
         aioclient_mock,
         _half_hours(first, [1.0] * 96),
-        _half_hours(first, [6.66] * 96),
+        _half_hours(first, [7.5] * 96),
         first=first,
         tariff_list=load_fixture("tariff_list_elec_cost.json"),
     )
     await _setup(hass)
     cost = await _stats(hass, COST_SID)
     by_start = {datetime.fromtimestamp(r["start"], UTC): r["state"] for r in cost}
-    # 19 Oct (54.05p) is charged in its first hour with data, 00:00 UTC;
-    # 20 Oct (51.05p) at local midnight, 23:00 UTC on the 19th.
-    assert by_start[first] == pytest.approx(2 * 0.0666 + 0.5405)
-    assert by_start[datetime(2026, 10, 19, 23, tzinfo=UTC)] == pytest.approx(2 * 0.0666 + 0.5105)
+    # 19 Oct (55.5p) is charged in its first hour with data, 00:00 UTC;
+    # 20 Oct (52.5p) at local midnight, 23:00 UTC on the 19th.
+    assert by_start[first] == pytest.approx(2 * 0.075 + 0.555)
+    assert by_start[datetime(2026, 10, 19, 23, tzinfo=UTC)] == pytest.approx(2 * 0.075 + 0.525)
     # The last hour, 23:00 UTC on the 20th, is already 21 Oct locally: a third charge.
-    assert cost[-1]["sum"] == pytest.approx(96 * 0.0666 + 0.5405 + 2 * 0.5105)
+    assert cost[-1]["sum"] == pytest.approx(96 * 0.075 + 0.555 + 2 * 0.525)
 
 
 async def _change_options(

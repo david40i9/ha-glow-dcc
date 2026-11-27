@@ -9,7 +9,7 @@
     {
      "planDetail": [
       {
-       "standing": 28.78
+       "standing": 30.5
       },
       {
        "ratem3": 80.676,
@@ -23,7 +23,7 @@
    "utility": "HILD",
    "name": "DCC Sourced",
    "currentRates": {
-    "standingCharge": 28.78,
+    "standingCharge": 30.5,
     "rate": 7.19
    },
    "cid": "GAS",
@@ -31,7 +31,7 @@
     {
      "planDetail": [
       {
-       "standing": 28.78
+       "standing": 30.5
       },
       {
        "rate": 7.19,

@@ -66,7 +66,7 @@ async def test_meter_reading_adds_usage_since(
     _mock_glow(
         aioclient_mock,
         _half_hours(DAY, [1.0] * (HALVES + 2)),
-        _half_hours(DAY, [6.66] * (HALVES + 2)),
+        _half_hours(DAY, [7.5] * (HALVES + 2)),
         first=DAY,
         tariff_list=load_fixture("tariff_list_elec_cost.json"),
     )

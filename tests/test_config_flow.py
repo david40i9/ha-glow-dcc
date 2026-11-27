@@ -177,9 +177,9 @@ async def _open(hass: HomeAssistant, entry: MockConfigEntry, step: str) -> str:
 TWO_RATE_INPUT = {
     "meter": "electricity_import",
     "start": "2026-10-20",
-    "standing_charge": 51.049,
-    "unit_rate": 31.532,
-    "offpeak_rate": 6.66,
+    "standing_charge": 52.0,
+    "unit_rate": 32.0,
+    "offpeak_rate": 7.5,
     "offpeak_start": "23:00:00",
     "offpeak_end": "06:00:00",
 }
@@ -194,9 +194,9 @@ async def test_add_two_rate_tariff(hass: HomeAssistant) -> None:
         "electricity_import": [
             {
                 "start": "2026-10-20",
-                "standing_charge": 51.049,
-                "unit_rate": 31.532,
-                "offpeak_rate": 6.66,
+                "standing_charge": 52.0,
+                "unit_rate": 32.0,
+                "offpeak_rate": 7.5,
                 "offpeak_start": "23:00",
                 "offpeak_end": "06:00",
             }
@@ -209,10 +209,10 @@ async def test_add_flat_tariff_and_replace_same_start(hass: HomeAssistant) -> No
     entry = _loaded_entry(hass, {"tariffs": {"gas": [{**flat, "meter": None}]}})
     flow_id = await _open(hass, entry, "add_tariff")
     await hass.config_entries.options.async_configure(
-        flow_id, {**flat, "standing_charge": 34.66, "unit_rate": 8.1407}
+        flow_id, {**flat, "standing_charge": 35.5, "unit_rate": 8.5}
     )
     assert entry.options["tariffs"]["gas"] == [
-        {"start": "2026-11-01", "standing_charge": 34.66, "unit_rate": 8.1407}
+        {"start": "2026-11-01", "standing_charge": 35.5, "unit_rate": 8.5}
     ]
 
 
@@ -237,7 +237,7 @@ async def test_cost_source_needs_a_tariff(hass: HomeAssistant) -> None:
 
 
 async def test_cost_source_and_remove_tariff(hass: HomeAssistant) -> None:
-    period = {"start": "2026-10-20", "standing_charge": 51.049, "unit_rate": 31.532}
+    period = {"start": "2026-10-20", "standing_charge": 52.0, "unit_rate": 32.0}
     entry = _loaded_entry(hass, {"tariffs": {"electricity_import": [period]}})
     flow_id = await _open(hass, entry, "cost_source")
     await hass.config_entries.options.async_configure(

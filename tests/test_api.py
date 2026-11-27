@@ -389,8 +389,8 @@ async def test_tariff(client: GlowmarktClient, aioclient_mock: AiohttpClientMock
     )
     tariff = await client.get_tariff(ELEC_COST)
     assert tariff is not None
-    assert tariff.standing_charge == pytest.approx(51.05)
-    assert tariff.rates == (6.66,)
+    assert tariff.standing_charge == pytest.approx(52.5)
+    assert tariff.rates == (7.5,)
     assert tariff.plan_type == "flatrate"
     assert tariff.valid_from == datetime(2026, 10, 20, tzinfo=UTC)
 
@@ -451,6 +451,6 @@ async def test_standing_charge_history(
     history = await client.get_standing_charge_history(ELEC_COST)
     assert history == [
         (date(2026, 7, 1), 56.76),
-        (date(2026, 10, 12), 54.05),
-        (date(2026, 10, 20), 51.05),
+        (date(2026, 10, 12), 55.5),
+        (date(2026, 10, 20), 52.5),
     ]
