@@ -14,8 +14,9 @@ Agreed with the maintainer on 27 Nov 2026.
    sources, never replaces or removes any, and defaults to "don't change" if a
    grid or gas source already exists. If Home Assistant's internal energy code
    changes, it falls back to step-by-step instructions.
-3. **Clear entity names** that don't clash with the older "DCC Sourced ..."
-   names used by other Glow integrations.
+3. **Clear entity names**: done in 0.2.0. Devices are "Smart meter -
+   *property*" and entity IDs start with `smart_meter_`, so they don't clash
+   with the "DCC Sourced ..." names used by other Glow integrations.
 4. **"Ignore this property"** option (for an old address whose data Glowmarkt
    refuses), instead of a permanent warning and unavailable sensors.
 5. **First-run help:** a next-steps note after setup, and a "first 10 minutes"
@@ -30,7 +31,7 @@ Decided against: hiding the less-used sensors by default.
 
 ## Before going public (to do)
 
-- [ ] Merge the privacy sweep and README (#18).
+- [x] Merge the privacy sweep and README (#18).
 - [x] Do the rename (item 1 above) before the repository goes public.
 - [ ] Decide what to do about PR edit histories that still hold old
       session links (GitHub Support can clear them).

@@ -9,6 +9,11 @@
   restart, and add the integration again. Cost and usage history are
   fetched again under the new statistic names; history written under the old
   names stays where it is and is no longer updated.
+- **Clearer names.** Devices are now called "Smart meter - *property*" and
+  statistics "Smart meter electricity import (*property*)" and so on, instead
+  of the bare Bright property name and "Glow ...". Entity IDs start with
+  `smart_meter_`, so they no longer look like those of other Glow
+  integrations ("dcc_sourced_..."). Statistic IDs are unchanged.
 - The README now says it works for smart meters in Great Britain on the DCC
   (not Northern Ireland), and explains how to get a Bright account.
 

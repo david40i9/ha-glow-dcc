@@ -150,7 +150,7 @@ integration is never affected.
 
 If you already use one, you can run both and compare:
 
-1. Open **Developer tools → Statistics** and search for "Glow".
+1. Open **Developer tools → Statistics** and search for "Smart meter".
 2. Add a **Statistics graph** card (period **Day**, stat type **Change**) and
    compare each day with your bill, your supplier's app or your other
    integration's sensors. Check the
@@ -165,11 +165,11 @@ every half hour (:07 and :37):
 
 | Statistic | Unit | How often it is updated |
 |---|---|---|
-| Glow electricity import | kWh | Every half hour, at :07 and :37 past |
-| Glow electricity import cost | GBP | Every half hour, at :07 and :37 past |
-| Glow electricity export (only if your account has an export feed) | kWh | Every half hour, at :07 and :37 past |
-| Glow gas | kWh | Every half hour, at :07 and :37 past |
-| Glow gas cost | GBP | Every half hour, at :07 and :37 past |
+| Smart meter electricity import | kWh | Every half hour, at :07 and :37 past |
+| Smart meter electricity import cost | GBP | Every half hour, at :07 and :37 past |
+| Smart meter electricity export (only if your account has an export feed) | kWh | Every half hour, at :07 and :37 past |
+| Smart meter gas | kWh | Every half hour, at :07 and :37 past |
+| Smart meter gas cost | GBP | Every half hour, at :07 and :37 past |
 
 Home Assistant stores them as one row per hour. New data only appears when
 Glowmarkt has it, which is usually 2 to 8 hours after the energy was used, so
@@ -186,8 +186,8 @@ are more likely to be there when the next poll reads them. It can't make the
 meter send data any sooner, so readings can still be hours late.
 
 To look at them without touching your Energy dashboard: **Developer tools →
-Statistics**, search for "Glow". To use them: **Settings → Dashboards →
-Energy**, add a grid consumption or gas source and pick the Glow statistic;
+Statistics**, search for "Smart meter". To use them: **Settings → Dashboards →
+Energy**, add a grid consumption or gas source and pick the Smart meter statistic;
 for cost, choose "Use an entity tracking the total costs" and pick the
 matching cost statistic.
 
@@ -231,11 +231,17 @@ automations.
 
 | Data | Statistic | Sensors |
 |---|---|---|
-| Electricity usage | Glow electricity import | Electricity import today, yesterday, last half hour, latest data, meter reading |
-| Electricity cost | Glow electricity import cost | Electricity import cost today and yesterday, unit rate, standing charge |
-| Electricity export | Glow electricity export | Electricity export today, yesterday, last half hour, latest data, meter reading |
-| Gas usage | Glow gas | Gas today, yesterday, last half hour, latest data |
-| Gas cost | Glow gas cost | Gas cost today and yesterday, unit rate, standing charge |
+| Electricity usage | Smart meter electricity import | Electricity import today, yesterday, last half hour, latest data, meter reading |
+| Electricity cost | Smart meter electricity import cost | Electricity import cost today and yesterday, unit rate, standing charge |
+| Electricity export | Smart meter electricity export | Electricity export today, yesterday, last half hour, latest data, meter reading |
+| Gas usage | Smart meter gas | Gas today, yesterday, last half hour, latest data |
+| Gas cost | Smart meter gas cost | Gas cost today and yesterday, unit rate, standing charge |
+
+Each property on your Bright account becomes a device called "Smart meter -
+*property*" (for example "Smart meter - DCC Sourced"), so entity IDs look like
+`sensor.smart_meter_dcc_sourced_electricity_import_today`. Other Glow
+integrations name things after the property alone ("DCC Sourced ..."), so the
+two never get mixed up if you run both.
 
 Each property's device has, for each meter:
 
@@ -275,7 +281,7 @@ header:
   title: Electricity, half-hourly
 graph_span: 30h
 series:
-  - entity: sensor.your_property_electricity_import_last_half_hour
+  - entity: sensor.smart_meter_your_property_electricity_import_last_half_hour
     name: Import
     type: column
     unit: kWh

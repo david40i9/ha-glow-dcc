@@ -50,7 +50,10 @@ async def test_setup_creates_a_device_per_property(
     assert entry.state is ConfigEntryState.LOADED
 
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-    assert sorted(d.name for d in devices if d.name) == ["DCC Sourced", "DCC Sourced (old)"]
+    assert sorted(d.name for d in devices if d.name) == [
+        "Smart meter - DCC Sourced",
+        "Smart meter - DCC Sourced (old)",
+    ]
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
