@@ -41,3 +41,6 @@ MAX_WINDOW: Final[dict[str, timedelta]] = {
     "P1M": timedelta(days=366),
     "P1Y": timedelta(days=366),
 }
+
+# Options key: ids of properties the user chose to leave out (e.g. an old address).
+OPT_IGNORED: Final = "ignored_properties"

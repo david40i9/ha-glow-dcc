@@ -30,7 +30,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
-from .const import DOMAIN, SUPPORTED_CLASSIFIERS
+from .const import DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS
 from .meter_reading import MeterReadingStore
 from .reprice import RepriceStore
 from .statistics import StatisticsImporter
@@ -55,6 +55,7 @@ class GlowRuntimeData:
 
     client: GlowmarktClient
     virtual_entities: list[VirtualEntity]
+    all_virtual_entities: list[VirtualEntity]
     importer: StatisticsImporter
     meter_readings: MeterReadingStore
 
@@ -95,7 +96,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
         entry.data[CONF_PASSWORD],
     )
     try:
-        entities = supported(await client.get_virtual_entities())
+        all_entities = supported(await client.get_virtual_entities())
     except GlowmarktAuthError as err:
         raise ConfigEntryAuthFailed(
             translation_domain=DOMAIN, translation_key="invalid_auth"
@@ -105,6 +106,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
             translation_domain=DOMAIN, translation_key="cannot_connect"
         ) from err
 
+    ignored = set(entry.options.get(OPT_IGNORED, []))
+    entities = [e for e in all_entities if e.ve_id not in ignored]
+
     meter_readings = MeterReadingStore(hass, entry.entry_id)
     await meter_readings.async_load()
     reprice = RepriceStore(hass, entry.entry_id)
@@ -113,11 +117,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     entry.runtime_data = GlowRuntimeData(
         client=client,
         virtual_entities=entities,
+        all_virtual_entities=all_entities,
         importer=importer,
         meter_readings=meter_readings,
     )
 
     device_registry = dr.async_get(hass)
+    _remove_ignored(hass, entry, device_registry, ignored)
     for entity in entities:
         device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
@@ -156,6 +162,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
 
     entry.async_on_unload(entry.add_update_listener(_on_entry_updated))
     return True
+
+
+def _remove_ignored(
+    hass: HomeAssistant,
+    entry: GlowConfigEntry,
+    device_registry: dr.DeviceRegistry,
+    ignored: set[str],
+) -> None:
+    """Take the devices, entities and warnings of ignored properties away."""
+    for ve_id in ignored:
+        device = device_registry.async_get_device(identifiers={(DOMAIN, ve_id)})
+        if device is not None and entry.entry_id in device.config_entries:
+            device_registry.async_remove_device(device.id)
+    registry = ir.async_get(hass)
+    for domain, issue_id in list(registry.issues):
+        if domain == DOMAIN and entry.entry_id in issue_id and any(v in issue_id for v in ignored):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 async def _async_options_updated(

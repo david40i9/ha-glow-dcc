@@ -209,6 +209,9 @@ Configure** you can:
   price change; history is priced by the period each day falls in.
 - **Choose where cost comes from** for each meter: Glowmarkt's cost (the
   default) or your tariff.
+- **Ignore a property** you no longer live at. Its devices and sensors go, no
+  data is imported for it, and the "Glowmarkt refuses data" warning stops.
+  Statistics already imported are kept, and you can untick it later.
 
 Without a tariff entered, the daily standing charge is taken from
 Glowmarkt's own tariff history (its earliest entry is also used for days

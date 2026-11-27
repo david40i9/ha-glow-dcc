@@ -51,7 +51,15 @@
         "menu_options": {
           "add_tariff": "Add a tariff period",
           "remove_tariff": "Remove tariff periods",
-          "cost_source": "Choose where cost comes from"
+          "cost_source": "Choose where cost comes from",
+          "ignore_properties": "Ignore a property"
+        }
+      },
+      "ignore_properties": {
+        "title": "Ignore a property",
+        "description": "Tick any property you want left out, for example one that is no longer yours. Its devices and sensors are removed and no data is imported for it. Statistics already imported are kept. Untick it later to bring it back.",
+        "data": {
+          "ignored_properties": "Properties to ignore"
         }
       },
       "add_tariff": {
@@ -106,7 +114,7 @@
     },
     "data_refused": {
       "title": "Glowmarkt refuses data for {property}",
-      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app. UK Smart Meter Statistics tries again once a day, or straight away if you reload it (Settings → Devices & services → UK Smart Meter Statistics → ⋮ → Reload). If you have moved, you can ignore this warning."
+      "description": "Glowmarkt will not share meter data for {property}. This usually means your permission for Glowmarkt to read the meter has expired, or you have moved out.\n\nIf you still live there, renew it in the Bright app. UK Smart Meter Statistics tries again once a day, or straight away if you reload it (Settings → Devices & services → UK Smart Meter Statistics → ⋮ → Reload). If you have moved, open Configure and choose “Ignore a property” to stop this warning."
     },
     "consent_expiring": {
       "title": "Glowmarkt's access to your meter data ends soon",
