@@ -32,7 +32,7 @@ your tariff (Glowmarkt's half-hourly cost can use the wrong tariff).
 
 This is not a replacement for anyone's work, and it stands on it. The original
 [HandyHat/ha-hildebrandglow-dcc](https://github.com/HandyHat/ha-hildebrandglow-dcc)
-and its maintained fork
+and its fork
 [jonandel/ha-hildebrandglow-dcc](https://github.com/jonandel/ha-hildebrandglow-dcc)
 showed what was possible, and are the right choice if you want a simple
 "usage today" sensor or live-style sensors. This integration was written from
