@@ -70,7 +70,7 @@ async def test_today_rolls_over_at_midnight_before_the_next_import(
 
     freezer.move_to(datetime(2026, 11, 5, 0, 0, 1, tzinfo=UTC))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     # 4 Nov is now yesterday. Data was arriving, so nothing yet today is 0.
     assert _value(hass, f"{ELEC}_yesterday") == pytest.approx(20)
     assert _value(hass, f"{ELEC}_today") == 0
@@ -121,7 +121,7 @@ async def test_unit_rate_follows_your_offpeak_window(
     later = datetime(2026, 11, 4, 23, 0, 1, tzinfo=UTC)
     freezer.move_to(later)
     async_fire_time_changed(hass, later)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert _value(hass, f"{ELEC}_unit_rate") == pytest.approx(0.075)
 
 
