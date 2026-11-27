@@ -779,6 +779,7 @@ async def test_rechecking_fills_an_old_gap_once_a_day(
     await _fill_gap(aioclient_mock, first, values)
     importer = entry.runtime_data.importer
     # Setting up checked once already; a day later it is due again.
+    await async_wait_recording_done(hass)
     freezer.tick(timedelta(days=1))
     await importer.async_update()
     await async_wait_recording_done(hass)
