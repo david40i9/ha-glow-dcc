@@ -48,6 +48,9 @@
     },
     "reading_in_future": {
       "message": "The time the reading was taken can't be in the future."
+    },
+    "recheck_off": {
+      "message": "Re-checking older gaps is turned off. Choose a period under Configure → Re-check older gaps first."
     }
   },
   "options": {

@@ -2,28 +2,26 @@
 
 ## 0.2.0
 
+- Diagnostics no longer include the IDs of properties you chose to ignore.
+- The "Re-check older gaps" action now says so, instead of quietly doing
+  nothing, when the option is turned off.
 - Fixed: choosing a tariff change while an import was running could leave cost
   history missing, because the running import wrote its last days back after the
   history was cleared. The change now waits for the import, and a reload stops a
   running import.
 - Fixed: a cost that stays empty (for example a tariff that starts next month)
   made every poll download the whole history again.
-
 - Setup now asks whether to add your statistics to the Energy dashboard (default
   No), and there is a matching entry under Configure. It only adds a grid and gas
   source when the dashboard has neither, and falls back to written steps if
   Home Assistant's energy settings look unfamiliar.
-
 - New **Re-check older gaps** option (Configure): once a day, look back 30, 90 or
   365 days and fill in readings Glowmarkt has received late. On by default for
   new installs. An action of the same name runs it immediately.
-
 - A new install now shows a short "next steps" note after setup (history, Energy
   dashboard, tariff, Repairs), once. The README has a matching "first 10 minutes".
-
 - New **Ignore a property** option under Configure, for an address you have moved
   from. It removes that property's devices and warnings and stops importing it.
-
 - **Renamed to "UK Smart Meter Statistics".** The internal name changed from
   `ha_glow_dcc` to `uk_smart_meter_statistics`, so Home Assistant treats this as
   a new integration. Remove the old "Glow DCC" entry, replace the

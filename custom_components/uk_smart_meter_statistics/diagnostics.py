@@ -9,8 +9,11 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from . import GlowConfigEntry
+from .const import OPT_IGNORED
 
 TO_REDACT = {CONF_USERNAME, CONF_PASSWORD}
+# Property IDs the user chose to ignore are real Bright identifiers.
+OPTIONS_TO_REDACT = {OPT_IGNORED}
 
 
 async def async_get_config_entry_diagnostics(
@@ -26,7 +29,7 @@ async def async_get_config_entry_diagnostics(
             "data": async_redact_data(dict(entry.data), TO_REDACT),
         },
         "token_expires": expires.isoformat() if expires else None,
-        "options": dict(entry.options),
+        "options": async_redact_data(dict(entry.options), OPTIONS_TO_REDACT),
         "last_import": data.importer.last_success.isoformat()
         if data.importer.last_success
         else None,
