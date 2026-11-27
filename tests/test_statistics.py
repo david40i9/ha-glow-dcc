@@ -778,10 +778,10 @@ async def test_rechecking_fills_an_old_gap_once_a_day(
     before = await _stats(hass, ELEC_SID)
     await _fill_gap(aioclient_mock, first, values)
     importer = entry.runtime_data.importer
-    # Setting up checked once already; a day later it is due again.
+    # Setting up checked once already, so force the pass that is due a day later
+    # (moving the clock a day trips the recorder's own teardown, so we don't).
     await async_wait_recording_done(hass)
-    freezer.tick(timedelta(days=1))
-    await importer.async_update()
+    await importer.async_recheck_now()
     await async_wait_recording_done(hass)
     after = await _stats(hass, ELEC_SID)
     assert len(after) == len(before) + 1
