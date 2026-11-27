@@ -7,7 +7,8 @@ even when Glowmarkt receives the data hours late.
 
 > **Status: beta (0.1.x).** It runs daily on the author's own account and has
 > a full test suite, but that is one account, one property and one tariff.
-> Please install it alongside your current Glow integration at first, and
+> If you already use another Glow integration, install this one alongside it at
+> first, and
 > [report anything odd](https://github.com/david40i9/ha-glow-dcc/issues).
 > Never post passwords, meter numbers (MPAN/MPRN), serials or your address.
 
@@ -52,9 +53,7 @@ use (cheap-rate charging, heating, batteries) is the most affected.
 
 This integration writes **long-term statistics** instead, stamped with the
 hour the energy was used, and re-reads the last 7 days on every poll so late
-data is slotted in and the totals after it are corrected. On the author's
-account that brought the daily total from about 57% to about 99% of what an
-inverter's own meter recorded.
+data is slotted in and the totals after it are corrected.
 
 It also prices things properly: standing charge per day, two-rate tariffs with
 dated price changes, and a daily cross-check of Glowmarkt's own cost against
@@ -124,6 +123,8 @@ alongside this one.
 
 ## Installing
 
+> These steps will change when the first release is published.
+
 **With HACS / the Marketplace (recommended):** open it, add
 `https://github.com/david40i9/ha-glow-dcc` as a **custom repository** of type
 *Integration*, install **Glow DCC**, and restart Home Assistant.
@@ -145,11 +146,14 @@ tariff and meter readings are kept. **Removing:** delete the entry under
 restart. The statistics it wrote stay in your history, and your other Glow
 integration is never affected.
 
-## Comparing it with your current integration
+## Comparing it with another Glow integration
+
+If you already use one, you can run both and compare:
 
 1. Open **Developer tools → Statistics** and search for "Glow".
 2. Add a **Statistics graph** card (period **Day**, stat type **Change**) and
-   compare each day with your bill, supplier app or current sensors. Check the
+   compare each day with your bill, your supplier's app or your other
+   integration's sensors. Check the
    days after a night of heavy use.
 3. When happy, switch the Energy dashboard source. Old history stays where it
    was.
@@ -159,13 +163,17 @@ integration is never affected.
 For each property, one statistic per data stream, updated a few minutes after
 every half hour (:07 and :37):
 
-| Statistic | Unit |
-|---|---|
-| Glow electricity import | kWh |
-| Glow electricity import cost | GBP |
-| Glow electricity export (only if your account has an export feed) | kWh |
-| Glow gas | kWh |
-| Glow gas cost | GBP |
+| Statistic | Unit | How often it is updated |
+|---|---|---|
+| Glow electricity import | kWh | Every half hour, at :07 and :37 past |
+| Glow electricity import cost | GBP | Every half hour, at :07 and :37 past |
+| Glow electricity export (only if your account has an export feed) | kWh | Every half hour, at :07 and :37 past |
+| Glow gas | kWh | Every half hour, at :07 and :37 past |
+| Glow gas cost | GBP | Every half hour, at :07 and :37 past |
+
+Home Assistant stores them as one row per hour. New data only appears when
+Glowmarkt has it, which is usually 2 to 8 hours after the energy was used, so
+"updated every half hour" means the integration checks that often.
 
 Each hour is written when both of its half hours have arrived, at the hour the
 energy was used. The last 7 days are re-read on every poll, so data that turns
@@ -215,6 +223,19 @@ price was entered wrongly). A price change that starts in the future never
 touches the past. If Home Assistant restarts part-way through a re-price it carries on.
 
 ## Sensors
+
+Statistics (above) and sensors (below) come from the same Glowmarkt data, but
+do different jobs: **statistics hold the full hourly history** and are what the
+Energy dashboard reads, while **sensors show the latest values** for cards and
+automations.
+
+| Data | Statistic | Sensors |
+|---|---|---|
+| Electricity usage | Glow electricity import | Electricity import today, yesterday, last half hour, latest data, meter reading |
+| Electricity cost | Glow electricity import cost | Electricity import cost today and yesterday, unit rate, standing charge |
+| Electricity export | Glow electricity export | Electricity export today, yesterday, last half hour, latest data, meter reading |
+| Gas usage | Glow gas | Gas today, yesterday, last half hour, latest data |
+| Gas cost | Glow gas cost | Gas cost today and yesterday, unit rate, standing charge |
 
 Each property's device has, for each meter:
 
