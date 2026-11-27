@@ -36,7 +36,15 @@ from .api import (
     GlowmarktClient,
     GlowmarktError,
 )
-from .const import DATA_WELCOME, DOMAIN, OPT_IGNORED, SUPPORTED_CLASSIFIERS
+from .const import (
+    DATA_WELCOME,
+    DEFAULT_RECHECK_DAYS,
+    DOMAIN,
+    OPT_IGNORED,
+    OPT_RECHECK_DAYS,
+    RECHECK_CHOICES,
+    SUPPORTED_CLASSIFIERS,
+)
 from .statistics import REPRICE_ALL, REPRICE_FROM, REPRICE_KEEP
 from .tariff import (
     OPT_COST_SOURCE,
@@ -134,6 +142,7 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_PASSWORD: user_input[CONF_PASSWORD],
                         DATA_WELCOME: True,
                     },
+                    options={OPT_RECHECK_DAYS: DEFAULT_RECHECK_DAYS},
                 )
         return self.async_show_form(
             step_id="user",
@@ -212,7 +221,38 @@ class GlowDccOptionsFlow(OptionsFlow):
             options.insert(1, "remove_tariff")
         if self._properties():
             options.append("ignore_properties")
+        options.append("recheck_gaps")
         return self.async_show_menu(step_id="init", menu_options=options)
+
+    async def async_step_recheck_gaps(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose how far back to look for gaps Glowmarkt has filled in since."""
+        if user_input is not None:
+            data = dict(self.config_entry.options)
+            data[OPT_RECHECK_DAYS] = int(user_input[OPT_RECHECK_DAYS])
+            return self.async_create_entry(data=data)
+        current = int(self.config_entry.options.get(OPT_RECHECK_DAYS, 0) or 0)
+        return self.async_show_form(
+            step_id="recheck_gaps",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(OPT_RECHECK_DAYS, default=str(current)): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(value=str(days), label=label)
+                                for days, label in zip(
+                                    RECHECK_CHOICES,
+                                    ("Off", "Last 30 days", "Last 90 days", "Last year"),
+                                    strict=True,
+                                )
+                            ],
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    )
+                }
+            ),
+        )
 
     def _properties(self) -> dict[str, str]:
         """Every property on the account: virtual entity ID to display name."""

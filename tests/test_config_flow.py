@@ -52,6 +52,7 @@ async def test_user_flow_creates_entry(
         CONF_PASSWORD: "not-a-real-password",
         "show_welcome": True,
     }
+    assert result["options"] == {"recheck_days": 30}  # new installs check older gaps
     assert result["result"].unique_id == ACCOUNT_ID
 
 
@@ -273,3 +274,11 @@ async def test_a_change_to_past_days_asks_what_to_do(hass: HomeAssistant) -> Non
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert importer.reprice_mode == "keep"
     assert "electricity_import" in entry.options["tariffs"]
+
+
+async def test_recheck_gaps_choice_is_saved(hass: HomeAssistant) -> None:
+    entry = _loaded_entry(hass)
+    flow_id = await _open(hass, entry, "recheck_gaps")
+    result = await hass.config_entries.options.async_configure(flow_id, {"recheck_days": "90"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["recheck_days"] == 90

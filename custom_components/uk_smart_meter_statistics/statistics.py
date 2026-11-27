@@ -78,6 +78,7 @@ from .const import (
     CLASSIFIER_GAS_COST,
     DOMAIN,
     NAME_PREFIX,
+    OPT_RECHECK_DAYS,
 )
 from .meter_reading import READING_METERS, MeterReadingStore, estimate
 from .reprice import RepriceStore
@@ -109,6 +110,8 @@ HALF_HOUR = timedelta(minutes=30)
 # With the move back to local midnight that is at most 8 days, which still
 # fits in one request (the half-hourly limit is 10 days).
 REREAD = timedelta(days=7)
+# Older gaps are re-checked at most this often, if the option is on.
+RECHECK_EVERY = timedelta(days=1)
 # What to do with past cost history when a tariff changes (chosen in the options form).
 REPRICE_FROM = "from"
 REPRICE_KEEP = "keep"
@@ -353,6 +356,8 @@ class StatisticsImporter:
         # sent to the database again.
         self._written: dict[str, tuple[datetime, float, dict[datetime, float]]] = {}
         self._consents_checked: datetime | None = None
+        # When each usage resource was last re-checked for older gaps.
+        self._rechecked: dict[str, datetime] = {}
 
     def cost_statistic_ids(self) -> list[str]:
         """Every cost statistic this account can write (for a rebuild)."""
@@ -450,6 +455,19 @@ class StatisticsImporter:
             finally:
                 async_dispatcher_send(self.hass, signal_updated(self.entry.entry_id))
 
+    async def async_recheck_now(self) -> None:
+        """Re-check older gaps on the next pass, whatever the daily schedule says."""
+        self._rechecked.clear()
+        await self.async_update()
+
+    def _recheck_window(self, usage: Resource, end: datetime) -> datetime | None:
+        """Start of the older-gap re-check, if one is due for this meter."""
+        days = int(self.entry.options.get(OPT_RECHECK_DAYS, 0) or 0)
+        last = self._rechecked.get(usage.resource_id)
+        if days <= 0 or (last is not None and end - last < RECHECK_EVERY):
+            return None
+        return floor_hour(end - timedelta(days=days))
+
     async def async_catchup(self) -> None:
         """Ask Glowmarkt to fetch the newest readings from the DCC for each meter.
 
@@ -536,6 +554,9 @@ class StatisticsImporter:
         since = local_day(end, tz) - timedelta(days=SUMMARY_DAYS - 1)
 
         start = await self._window_start(sids, usage, end, summary)
+        recheck_from = self._recheck_window(usage, end)
+        if recheck_from is not None and start is not None:
+            start = min(start, recheck_from)
         pending = self.reprice.get(entity.ve_id, pairing.usage.key)
         if pending is not None:
             start = await self._reprice_start(entity, pairing, usage, pending, start, tz)
@@ -550,6 +571,8 @@ class StatisticsImporter:
         readings = await self.client.get_readings_chunked(
             usage.resource_id, start, end, pause=self.chunk_pause
         )
+        if recheck_from is not None:
+            self._rechecked[usage.resource_id] = end
         usage_hours = complete_hours(readings)
         base = await self._write(pairing.usage, usage, entity, usage_hours, start)
         summary.latest = newest_reading_end(readings) or summary.latest

@@ -115,7 +115,8 @@ alongside this one.
   work out earnings itself from your export sensor and your export price.
 - **No Agile or other half-hourly-priced tariffs.**
 - **Can't fill gaps Glowmarkt never receives**, and only re-reads the last 7
-  days, so history Glowmarkt fills in later than that isn't picked up (see [the roadmap](ROADMAP.md)).
+  days every poll. History Glowmarkt fills in later than that is picked up by
+  the daily re-check of older gaps, within the period you choose.
 - **Read-only.** Apart from asking Glowmarkt to fetch new data from the DCC
   each half hour, it never changes your tariff, account or Bright settings.
 - **No prepayment balance or top-ups.**
@@ -227,6 +228,11 @@ Configure** you can:
   price change; history is priced by the period each day falls in.
 - **Choose where cost comes from** for each meter: Glowmarkt's cost (the
   default) or your tariff.
+- **Re-check older gaps:** once a day, go back over the last 30 days (or 90
+  days, or a year) and fill in anything Glowmarkt received late. It is on
+  (30 days) for new installs and off for existing ones. A longer period means
+  more requests to Glowmarkt. The **Re-check older gaps** action in Developer
+  tools → Actions runs it straight away.
 - **Ignore a property** you no longer live at. Its devices and sensors go, no
   data is imported for it, and the "Glowmarkt refuses data" warning stops.
   Statistics already imported are kept, and you can untick it later.

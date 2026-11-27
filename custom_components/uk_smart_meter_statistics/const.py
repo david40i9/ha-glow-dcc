@@ -58,3 +58,8 @@ def device_name(property_name: str | None) -> str:
 
 # Set in a new entry's data by the setup form so the welcome note is shown once.
 DATA_WELCOME: Final = "show_welcome"
+
+# Options key: how many days back to re-check for gaps once a day (0 = off).
+OPT_RECHECK_DAYS: Final = "recheck_days"
+RECHECK_CHOICES: Final = (0, 30, 90, 365)
+DEFAULT_RECHECK_DAYS: Final = 30

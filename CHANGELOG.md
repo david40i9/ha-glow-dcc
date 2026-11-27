@@ -2,6 +2,10 @@
 
 ## 0.2.0
 
+- New **Re-check older gaps** option (Configure): once a day, look back 30, 90 or
+  365 days and fill in readings Glowmarkt has received late. On by default for
+  new installs. An action of the same name runs it immediately.
+
 - A new install now shows a short "next steps" note after setup (history, Energy
   dashboard, tariff, Repairs), once. The README has a matching "first 10 minutes".
 
