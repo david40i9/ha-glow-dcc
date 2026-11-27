@@ -363,19 +363,6 @@ class StatisticsImporter:
         # must not trigger another full back-fill on every poll.
         self._backfilled: set[str] = set()
 
-    def cost_statistic_ids(self) -> list[str]:
-        """Every cost statistic this account can write (for a rebuild)."""
-        ids = []
-        for entity in self.entities:
-            by_classifier = {r.classifier: r for r in entity.resources}
-            for pairing in PAIRINGS:
-                usage = by_classifier.get(pairing.usage_classifier)
-                if usage is None or pairing.cost is None:
-                    continue
-                cost = by_classifier.get(pairing.cost_classifier or "")
-                ids.append(statistic_id(pairing.cost, (cost or usage).resource_id))
-        return ids
-
     def _plans(
         self, old: Mapping[str, Any], new: Mapping[str, Any]
     ) -> list[tuple[Any, list[tuple[VirtualEntity, Resource, Resource | None]], Reprice]]:
@@ -777,7 +764,7 @@ class StatisticsImporter:
             return
         try:
             consents = await self.client.get_consents()
-        except (GlowmarktConnectionError, GlowmarktRequestError) as err:
+        except GlowmarktError as err:
             _LOGGER.debug("Could not read Glowmarkt's consent status: %s", err)
             return
         self._consents_checked = now

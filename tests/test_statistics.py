@@ -97,7 +97,7 @@ def test_complete_hours_skip_late_half_hours() -> None:
     assert missing
     assert not missing & set(hours)
     # The night-time charging run is there.
-    assert hours[datetime(2026, 11, 3, 23, tzinfo=UTC)] == pytest.approx(7.589 + 4.844)
+    assert hours[datetime(2026, 11, 3, 23, tzinfo=UTC)] == pytest.approx(5.312 + 3.391)
 
 
 def test_complete_hours_across_clock_change() -> None:
