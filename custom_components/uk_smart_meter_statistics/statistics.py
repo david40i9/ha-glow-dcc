@@ -358,9 +358,9 @@ class StatisticsImporter:
         self._consents_checked: datetime | None = None
         # When each usage resource was last re-checked for older gaps.
         self._rechecked: dict[str, datetime] = {}
-        # Statistics that have had their full back-fill this session. One whose
-        # data is still empty (for example a tariff that starts next month)
-        # must not trigger another full back-fill on every poll.
+        # Statistics fetched this session that are still empty (for example a
+        # tariff that starts next month): they must not trigger another full
+        # back-fill on every poll. One with data leaves the set in ``_write``.
         self._backfilled: set[str] = set()
 
     def _plans(
@@ -880,6 +880,8 @@ class StatisticsImporter:
         if not hours:
             return None
         sid = statistic_id(series, resource.resource_id)
+        # It has data, so if it is deleted later it gets a full back-fill again.
+        self._backfilled.discard(sid)
         base = await self._sum_before(sid, start)
         if self._written.get(sid) == (start, base, hours):
             return base
