@@ -16,6 +16,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant_custom_component.components.recorder.common import (
@@ -893,3 +894,34 @@ async def test_an_empty_cost_does_not_repeat_the_full_back_fill(
     ]
     assert asked
     assert min(asked) >= datetime(2026, 10, 26, tzinfo=UTC)  # about a week, not since 1 October
+
+
+async def test_a_deleted_statistic_is_back_filled_again(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    no_pause: None,
+) -> None:
+    """A statistic cleared while running (or a new database) gets all its history back."""
+    await hass.config.async_set_time_zone("Europe/London")
+    freezer.move_to(datetime(2026, 11, 4, 10, 10, tzinfo=UTC))
+    first = datetime(2026, 10, 1, tzinfo=UTC)
+    _mock_glow(
+        aioclient_mock, _half_hours(DAY, [1.0] * 48), _half_hours(DAY, [7.5] * 48), first=first
+    )
+    entry = await _setup(hass)
+    assert await _stats(hass, ELEC_SID)
+
+    get_instance(hass).async_clear_statistics([ELEC_SID])
+    await async_wait_recording_done(hass)
+    aioclient_mock.clear_requests()
+    _mock_glow(
+        aioclient_mock, _half_hours(DAY, [1.0] * 48), _half_hours(DAY, [7.5] * 48), first=first
+    )
+    await entry.runtime_data.importer.async_update()
+    asked = [
+        datetime.fromisoformat(call[1].query["from"]).replace(tzinfo=UTC)
+        for call in aioclient_mock.mock_calls
+        if "/readings" in str(call[1])
+    ]
+    assert min(asked) <= first  # from the first reading again, not just the last week
