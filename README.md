@@ -5,8 +5,9 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
 even when Glowmarkt receives the data hours late.
 
-> **Status: beta (0.2.x).** It runs daily on the author's own account and has
-> a full test suite, but that is one account, one property and one tariff.
+> **Status: beta (0.2.x).** Version 0.1 runs daily on the author's own account,
+> and there is a full test suite, but that is one account, one property and one
+> tariff.
 > If you already use another Glow integration, install this one alongside it at
 > first, and
 > [report anything odd](https://github.com/david40i9/ha-glow-dcc/issues).
@@ -140,7 +141,8 @@ alongside this one.
 - **Glowmarkt's own cost can be wrong** (no standing charge, wrong tariff,
   two-rate times applied on UTC so an hour out in summer). Enter your tariff
   and choose it as the cost source if that matters.
-- **First import takes a while:** about 20 seconds per meter for six months.
+- **First import takes a while:** about 20 seconds per data stream (usage or
+  cost) for six months.
 - **Home Assistant 2026.9 or later.**
 
 ## Terms and fair use
@@ -163,7 +165,8 @@ allow for Glow-compatible apps. Please:
 
 ## Installing
 
-> These steps will change when the first release is published.
+> The repository is private for now, so HACS can't add it and the Releases
+> page needs access to it. These steps are for when it goes public.
 
 **With HACS / the Marketplace (recommended):** open it, add
 `https://github.com/david40i9/ha-glow-dcc` as a **custom repository** of type
@@ -181,7 +184,22 @@ for each property. The first import runs in the background, so allow a few
 minutes before looking at the statistics.
 
 **Updating:** update in HACS, or replace the folder, and restart. Settings,
-tariff and meter readings are kept. **Removing:** delete the entry under
+tariff and meter readings are kept.
+
+**Coming from Glow DCC 0.1.x:** 0.2.0 has a new internal name
+(`uk_smart_meter_statistics`, was `ha_glow_dcc`), so it can't update in place
+and nothing carries over. Remove the "Glow DCC" entry, replace the
+`custom_components/ha_glow_dcc` folder with this one, restart and add the
+integration again. Then:
+
+- History is fetched again under the new statistic names. The old statistics
+  stay in your history but stop updating, so switch your Energy dashboard
+  sources to the new "Smart meter" ones.
+- Entity IDs now start with `smart_meter_`, so update any cards and
+  automations that used the old sensors.
+- Enter your tariff and meter reading again.
+
+**Removing:** delete the entry under
 **Settings → Devices & services**, then the folder (or uninstall in HACS) and
 restart. The statistics it wrote stay in your history, and your other Glow
 integration is never affected.
@@ -398,7 +416,7 @@ numbers, addresses or credentials.
 
 Open an [issue](https://github.com/david40i9/ha-glow-dcc/issues) with your Home
 Assistant version, the integration version and what you expected. Attach
-**Download diagnostics** (below), which leaves out your email, password, meter
+**Download diagnostics** (see above), which leaves out your email, password, meter
 numbers and IDs. Please check anything else you paste for personal details.
 
 ## Credits
