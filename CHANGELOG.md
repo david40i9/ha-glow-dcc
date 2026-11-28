@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+- Fixed: Home Assistant 2026.11 logged two deprecation warnings when removing an
+  ignored property's device (they would stop working in 2027.8 and 2027.10).
 - Diagnostics no longer include the IDs of properties you chose to ignore.
 - The "Re-check older gaps" action now says so, instead of quietly doing
   nothing, when the option is turned off.

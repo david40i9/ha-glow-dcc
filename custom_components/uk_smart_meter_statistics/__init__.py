@@ -269,9 +269,9 @@ def _remove_ignored(
     ignored: set[str],
 ) -> None:
     """Take the devices, entities and warnings of ignored properties away."""
-    for ve_id in ignored:
-        device = device_registry.async_get_device(identifiers={(DOMAIN, ve_id)})
-        if device is not None and entry.entry_id in device.config_entries:
+    ignored_ids = {(DOMAIN, ve_id) for ve_id in ignored}
+    for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        if device.identifiers & ignored_ids:
             device_registry.async_remove_device(device.id)
     registry = ir.async_get(hass)
     for domain, issue_id in list(registry.issues):
