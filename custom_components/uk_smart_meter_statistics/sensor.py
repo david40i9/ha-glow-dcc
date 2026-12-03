@@ -326,7 +326,36 @@ class GlowLatestSensor(GlowSensor):
         }
 
 
+class GlowDaySensor(GlowSensor):
+    """A day's usage or cost, saying whether every hour of the day is in.
+
+    Smart meter data arrives a day or more late, so "yesterday" is often
+    still a part day. ``complete`` is false until all of its hours have
+    arrived; anything that needs the final figure should wait for it.
+    """
+
+    _day_offset = 0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        summary = self.summary
+        if summary is None:
+            return None
+        day = _today(dt_util.utcnow()) - timedelta(days=self._day_offset)
+        return {"complete": day in summary.complete_days}
+
+
+class GlowYesterdaySensor(GlowDaySensor):
+    """Yesterday's usage or cost."""
+
+    _day_offset = 1
+
+
 SENSOR_CLASSES: dict[str, type[GlowSensor]] = {
+    "usage_today": GlowDaySensor,
+    "cost_today": GlowDaySensor,
+    "usage_yesterday": GlowYesterdaySensor,
+    "cost_yesterday": GlowYesterdaySensor,
     "last_half_hour": GlowHalfHourSensor,
     "latest_data": GlowLatestSensor,
 }
