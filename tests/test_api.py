@@ -403,7 +403,7 @@ async def test_tariff(client: GlowmarktClient, aioclient_mock: AiohttpClientMock
     tariff = await client.get_tariff(ELEC_COST)
     assert tariff is not None
     assert tariff.standing_charge == pytest.approx(52.5)
-    assert tariff.rates == (7.5,)
+    assert tariff.rate == pytest.approx(7.5)
 
 
 async def test_time_of_use_tariff(

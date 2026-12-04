@@ -118,6 +118,10 @@ alongside this one.
 - **No export earnings.** Export cost isn't imported. The Energy dashboard can
   work out earnings itself from your export sensor and your export price.
 - **No Agile or other half-hourly-priced tariffs.**
+- **One tariff per meter type for the whole account.** A tariff you enter
+  applies to that meter (electricity or gas) at every property on your Bright
+  account. If two properties are on different tariffs, enter neither, or ignore
+  the one you don't need.
 - **Can't fill gaps Glowmarkt never receives**, and only re-reads the last 7
   days every poll. History Glowmarkt fills in later than that is picked up by
   the daily re-check of older gaps, within the period you choose.
@@ -264,7 +268,8 @@ Configure** you can:
 - **Add a tariff period** for electricity or gas: start date, standing charge
   (p/day), unit rate (p/kWh) and, for a two-rate tariff, the off-peak rate and
   its clock times (for example 23:00 to 06:00). Add a new period ahead of a
-  price change; history is priced by the period each day falls in.
+  price change; history is priced by the period each day falls in. The
+  tariff applies to that meter at every property on the account.
 - **Choose where cost comes from** for each meter: Glowmarkt's cost (the
   default) or your tariff.
 - **Add to the Energy dashboard:** adds your electricity (and gas) as the

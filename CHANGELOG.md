@@ -11,6 +11,8 @@
   no longer retried straight away. Retrying at once doesn't help, and after a
   429 it makes the rate limit worse. The meter is simply tried again on the next
   poll. Timeouts and server errors (5xx) are still retried twice, as before.
+- The README and the "Add a tariff period" form now say that a tariff you
+  enter applies to that meter at every property on your Bright account.
 
 ## 0.2.1
 
