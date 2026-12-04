@@ -13,6 +13,12 @@
   poll. Timeouts and server errors (5xx) are still retried twice, as before.
 - The README and the "Add a tariff period" form now say that a tariff you
   enter applies to that meter at every property on your Bright account.
+- Ready for Home Assistant's Marketplace: the integration has its own icon (a
+  meter with an electricity bolt and a gas flame), shown in Home Assistant and
+  the Marketplace. Its manifest says what it is for (energy meters and
+  monitoring) and how it connects (the cloud), so it can be found by category
+  and connectivity. The README's install steps show on GitHub but not in the
+  Marketplace, which has its own Install button.
 
 ## 0.2.1
 
