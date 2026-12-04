@@ -307,3 +307,11 @@ async def test_options_menu_offers_the_energy_dashboard_step(hass: HomeAssistant
         result = await hass.config_entries.options.async_configure(flow_id, {})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "energy_already_set_up"
+
+
+async def test_sidebar_page_can_be_turned_off(hass: HomeAssistant) -> None:
+    entry = _loaded_entry(hass)
+    flow_id = await _open(hass, entry, "sidebar_page")
+    result = await hass.config_entries.options.async_configure(flow_id, {"show_panel": False})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["show_panel"] is False

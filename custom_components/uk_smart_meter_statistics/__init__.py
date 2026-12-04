@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 import probatio as vol
-from homeassistant.components import persistent_notification
+from homeassistant.components import persistent_notification, websocket_api
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
@@ -46,6 +46,12 @@ from .const import (
 )
 from .energy import ADDED, ALREADY_SET_UP, UNAVAILABLE, async_add_to_energy_dashboard
 from .meter_reading import MeterReadingStore
+from .panel import (
+    async_hide_panel_unless_wanted,
+    async_show_panel,
+    shows_panel,
+    ws_panel_layout,
+)
 from .reprice import RepriceStore
 from .statistics import StatisticsImporter
 
@@ -113,6 +119,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await entry.runtime_data.importer.async_recheck_now()
 
     hass.services.async_register(DOMAIN, SERVICE_RECHECK_GAPS, _recheck_gaps)
+    websocket_api.async_register_command(hass, ws_panel_layout)
     return True
 
 
@@ -163,6 +170,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
         )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if shows_panel(entry):
+        await async_show_panel(hass)
 
     if entry.data.get(DATA_WELCOME):
         _show_welcome(hass, entry)
@@ -292,7 +301,11 @@ async def _async_options_updated(
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool:
-    """Remove the sensors; the import timer is stopped by ``async_on_unload``."""
+    """Remove the sensors (and the sidebar page, if no other account shows it).
+
+    The import timer is stopped by ``async_on_unload``.
+    """
+    async_hide_panel_unless_wanted(hass, entry)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

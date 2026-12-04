@@ -2,7 +2,11 @@
   "domain": "uk_smart_meter_statistics",
   "name": "UK Smart Meter Statistics",
   "after_dependencies": [
-    "energy"
+    "energy",
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
   ],
   "categories": [
     "energy.meters_monitoring"

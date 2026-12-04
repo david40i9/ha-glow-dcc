@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New **Smart meter** page in the sidebar. For each property and meter it shows
+  today and yesterday (usage and cost), the rates, the last half hour, the
+  estimated meter reading and the "no new data" warning, with bar charts of the
+  last 2 and 30 days. It uses Home Assistant's built-in cards only. Hide it
+  under **Configure → Sidebar page**.
 - Fixed: with more than one property on the account, the "cost doesn't match
   your tariff" warning could vanish. Each property now has its own warning, so
   a property whose cost agrees no longer clears another property's warning.
