@@ -5,8 +5,8 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
 even when Glowmarkt receives the data hours late.
 
-> **Status: beta (0.2.x).** Version 0.1 runs daily on the author's own account,
-> and there is a full test suite, but that is one account, one property and one
+> **Status: beta (0.2.x).** It runs daily on the author's own account, and
+> there is a full test suite, but that is one account, one property and one
 > tariff.
 > If you already use another Glow integration, install this one alongside it at
 > first, and
@@ -386,7 +386,8 @@ These appear in **Settings → Repairs** and clear themselves:
 - **Glowmarkt refuses data**: usually expired permission or an old address.
 - **Access ends soon**: Glowmarkt's permission to read a meter runs out in
   the next 30 days. Renew it in the Bright app.
-- **Cost doesn't match your tariff**: see above.
+- **Cost doesn't match your tariff**: see above. One warning per property
+  and meter.
 
 ## If something looks wrong
 
@@ -405,11 +406,12 @@ These appear in **Settings → Repairs** and clear themselves:
 ## Development
 
 Tests use recorded, anonymised Glowmarkt responses in `tests/fixtures/`. No
-test talks to the real API.
+test talks to the real API. You need Python 3.14 on Linux or macOS (on
+Windows, use WSL): Home Assistant's test tools don't run on Windows itself.
 
 ```bash
-python -m venv .venv
-. .venv/bin/activate          # on Windows: .venv\Scripts\activate
+python3.14 -m venv .venv
+. .venv/bin/activate
 pip install -r requirements_test.txt
 ruff format --check . && ruff check .
 mypy
