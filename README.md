@@ -90,34 +90,26 @@ sure, ask your energy supplier.
 **Firefox**. Use the phone app, or Chrome, Edge or Safari, to register and to
 check your data.
 
-## Why this exists
+## Why another Glow integration?
 
-DCC smart-meter data usually reaches Glowmarkt 2 to 8 hours after the half
-hour it describes, often in batches. An integration that asks for "today so
-far" and moves on records those late readings as zero, or never, and overnight
-use (cheap-rate charging, heating, batteries) is the most affected.
+Yes, there are already several Home Assistant integrations for Glow and
+Bright, and some of them paved the way for this one (see [Credits](#credits)).
+This one was built because the same problems kept coming up with them:
 
-This integration writes **long-term statistics** instead, stamped with the
-hour the energy was used, and re-reads the last 7 days on every poll so late
-data is slotted in and the totals after it are corrected.
+| The problem | What this integration does instead |
+|---|---|
+| **Late data is lost.** DCC smart meter data reaches Glowmarkt 2 to 8 hours late, often in batches. A sensor that asks for "today so far" and moves on records those readings as zero, or never, so overnight use (cheap-rate charging, heating, batteries) goes missing or lands in the wrong hour. | Writes **long-term statistics stamped with the hour the energy was used**, re-reads the last 7 days on every check so late readings slot in and the totals after them are corrected, and once a day looks further back (30 days by default, up to a year) for readings that arrived very late. |
+| **The cost is wrong.** Glowmarkt's half-hourly cost leaves out the standing charge, is often priced from the wrong tariff (a two-rate tariff at one flat rate), and its time-of-use windows run on UTC, an hour out all summer. | Adds the **standing charge**, prices from **your own tariff** if you enter it (one or two rates, dated price changes, off-peak on your clock), and **checks Glowmarkt's cost against your tariff every day**, with a warning if they disagree. |
+| **No history.** You start with an empty Energy dashboard. | **Back-fills everything Glowmarkt holds**, back to its first reading, on the first run. |
+| **It fails silently.** When a meter stops sending data, or Glowmarkt's permission to read it runs out, the numbers just freeze and nothing tells you. | Raises **warnings in Settings → Repairs**, and the **Link to Bright** section shows whether the connection works, how fresh each meter's data is, when consents run out, and a plain-English **activity log**. |
+| **You get sensors, then you're on your own.** You have to build a dashboard, often with chart cards from elsewhere. | Adds a **ready-made page to the sidebar** (pictures at the top), drawn by the integration itself, so there's nothing else to install. |
+| **It isn't kept up.** Some are no longer maintained, or never left pre-release, and break as Home Assistant changes. | Actively maintained, with **150+ automated tests**, type checks and Home Assistant's own validation on every change. |
 
-It also prices things properly: standing charge per day, two-rate tariffs with
-dated price changes, and a daily cross-check of Glowmarkt's own cost against
-your tariff (Glowmarkt's half-hourly cost can use the wrong tariff).
-
-### Other Glow integrations
-
-This is not a replacement for anyone's work, and it stands on it. The original
-[HandyHat/ha-hildebrandglow-dcc](https://github.com/HandyHat/ha-hildebrandglow-dcc)
-and its fork
-[jonandel/ha-hildebrandglow-dcc](https://github.com/jonandel/ha-hildebrandglow-dcc)
-showed what was possible, and are the right choice if you want a simple
-"usage today" sensor or live-style sensors. This integration was written from
-scratch, with their projects and Glowmarkt's API documentation as references,
-and has a different domain (`uk_smart_meter_statistics`), so it **runs side by side** with
-them and never touches them. If you want local, real-time power, a Glow
-display (IHD/CAD) with an MQTT integration is the better tool, and it can run
-alongside this one.
+It uses its own domain (`uk_smart_meter_statistics`), so it **runs side by
+side** with any other Glow integration and never touches it. That makes it
+easy to try alongside what you have and compare. If you want *live*,
+second-by-second power, a Glow display (IHD or CAD) with a local MQTT
+integration is the better tool, and it can run alongside this one too.
 
 ## What it does
 
