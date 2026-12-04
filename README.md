@@ -628,7 +628,7 @@ Thanks to:
   whose endpoint lists helped as a starting point;
 - [Hildebrand](https://www.hildebrand.co.uk/) for the
   [Glowmarkt API](https://api.glowmarkt.com/api-docs/v0-1/resourcesys/) and the
-  Bright app.
+  Bright app;
 - [Claude](https://www.anthropic.com/claude), Anthropic's AI, which wrote
   this integration with the author through
   [Claude Code](https://claude.com/claude-code): the code, the tests, the
