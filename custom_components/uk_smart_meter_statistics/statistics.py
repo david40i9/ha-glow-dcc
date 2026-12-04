@@ -91,6 +91,7 @@ from .tariff import (
     TariffPeriod,
     add_standing_charges,
     compare_days,
+    complete_local_days,
     local_day,
     local_midnight,
     period_for,
@@ -187,6 +188,9 @@ class MeterSummary:
 
     usage: dict[date, float] = field(default_factory=dict)
     cost: dict[date, float] | None = None
+    # Local days in ``usage`` (and ``cost``) with every hour in, so the
+    # sensors can say whether a day's total is final or still filling in.
+    complete_days: set[date] = field(default_factory=set)
     latest: datetime | None = None  # end of the newest half hour received
     periods: list[TariffPeriod] = field(default_factory=list)  # your tariff
     glow_standing: list[TariffPeriod] = field(default_factory=list)
@@ -556,6 +560,7 @@ class StatisticsImporter:
             start = await self._reprice_start(entity, pairing, usage, pending, start, tz)
         if start is None or start >= end:
             summary.usage = {}
+            summary.complete_days = set()
             if summary.cost is not None:
                 summary.cost = {}
             await self._update_meter_reading(entity, pairing, usage, summary)
@@ -573,6 +578,9 @@ class StatisticsImporter:
         summary.latest = newest_reading_end(readings) or summary.latest
         summary.half_hours = last_day_of_half_hours(readings) or summary.half_hours
         summary.usage = daily_totals(usage_hours, tz, since)
+        summary.complete_days = {
+            day for day in complete_local_days(usage_hours, tz) if day >= since
+        }
         await self._update_meter_reading(entity, pairing, usage, summary, start, base, usage_hours)
 
         if cost_resource is None or pairing.cost is None:

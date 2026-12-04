@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- The today and yesterday sensors (usage and cost) have a new `complete`
+  attribute. Smart meter data arrives a day or more late, so "yesterday" is
+  often a part day; `complete` stays `false` until every hour of the day is in.
+
 ## 0.2.0
 
 - Fixed: Home Assistant 2026.11 logged two deprecation warnings when removing an

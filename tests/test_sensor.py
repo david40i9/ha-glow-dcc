@@ -74,6 +74,9 @@ async def test_today_rolls_over_at_midnight_before_the_next_import(
     # 4 Nov is now yesterday. Data was arriving, so nothing yet today is 0.
     assert _value(hass, f"{ELEC}_yesterday") == pytest.approx(20)
     assert _value(hass, f"{ELEC}_today") == 0
+    # Only 4 Nov up to 10:00 is in, so yesterday is a part day.
+    assert hass.states.get(f"{ELEC}_yesterday").attributes["complete"] is False
+    assert hass.states.get(f"{ELEC}_cost_yesterday").attributes["complete"] is False
 
 
 async def test_sensors_with_glowmarkt_tariff(
@@ -86,6 +89,10 @@ async def test_sensors_with_glowmarkt_tariff(
     # Glowmarkt's unit cost plus its standing charge (52.5p since 20 Oct).
     assert _value(hass, f"{ELEC}_cost_yesterday") == pytest.approx(48 * 0.075 + 0.525)
     assert _value(hass, f"{ELEC}_cost_today") == pytest.approx(20 * 0.075 + 0.525)
+    # Every hour of 3 Nov is in; 4 Nov is still filling in.
+    assert hass.states.get(f"{ELEC}_yesterday").attributes["complete"] is True
+    assert hass.states.get(f"{ELEC}_cost_yesterday").attributes["complete"] is True
+    assert hass.states.get(f"{ELEC}_today").attributes["complete"] is False
     assert _value(hass, f"{ELEC}_unit_rate") == pytest.approx(0.075)
     # Nothing is missing in the 24 hours up to the newest reading.
     latest = hass.states.get(f"{ELEC}_latest_data")

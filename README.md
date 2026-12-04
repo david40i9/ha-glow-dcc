@@ -316,7 +316,7 @@ Each property's device has, for each meter:
 | Sensor | Shows |
 |---|---|
 | *Meter* today | kWh so far today, as far as Glowmarkt has it |
-| *Meter* yesterday | kWh for yesterday |
+| *Meter* yesterday | kWh for yesterday, as far as Glowmarkt has it |
 | *Meter* cost today / cost yesterday | £, including the standing charge |
 | *Meter* unit rate | £/kWh now: your tariff if entered, otherwise Glowmarkt's |
 | *Meter* standing charge | £ per day |
@@ -324,6 +324,11 @@ Each property's device has, for each meter:
 | *Meter* latest data | When the newest half hour Glowmarkt holds ended. Its attributes say how many half hours in the 24 hours before that are still missing, and when the first gap is |
 | *Meter* no new data | On when the newest data is more than a day old |
 | *Meter* meter reading (estimated) | Electricity import and export only, not gas: a reading you enter plus the usage since |
+
+The today and yesterday sensors have a `complete` attribute. Data usually
+arrives a day or more late, so "yesterday" is often still a part day: it is
+`false` until every hour of the day is in. An automation or template that
+needs a day's final figure should check it, or use the statistics instead.
 
 Gas has no meter reading, and export has no cost, unit rate or standing
 charge. That makes about 10 sensors for import, 9 for gas and 6 for export.
