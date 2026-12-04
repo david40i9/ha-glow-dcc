@@ -171,25 +171,32 @@ allow for Glow-compatible apps. Please:
 
 ## Installing
 
+<!-- ha-marketplace:exclude-start -->
 > The repository is private for now, so HACS can't add it and the Releases
 > page needs access to it. These steps are for when it goes public.
 
-**With HACS / the Marketplace (recommended):** open it, add
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=david40i9&repository=ha-glow-dcc&category=integration)
+
+**With the Marketplace (Home Assistant 2026.11 or later) or HACS
+(recommended):** use the button above, or add
 `https://github.com/david40i9/ha-glow-dcc` as a **custom repository** of type
-*Integration*, install **UK Smart Meter Statistics**, and restart Home Assistant.
+*Integration*. Then install **UK Smart Meter Statistics** and restart Home
+Assistant.
 
 **By hand:** download the newest release from the
 [Releases page](https://github.com/david40i9/ha-glow-dcc/releases) (Source code
 zip), and copy its `custom_components/uk_smart_meter_statistics` folder into your Home
 Assistant `config/custom_components/` folder, so you end up with
 `config/custom_components/uk_smart_meter_statistics/manifest.json`. Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 Then go to **Settings → Devices & services → Add integration**, search for
 **UK Smart Meter Statistics** and enter your Bright app email and password. A device appears
 for each property. The first import runs in the background, so allow a few
 minutes before looking at the statistics.
 
-**Updating:** update in HACS, or replace the folder, and restart. Settings,
+**Updating:** update in the Marketplace (or HACS), or replace the folder, and
+restart. Settings,
 tariff and meter readings are kept.
 
 **Coming from Glow DCC 0.1.x:** 0.2.0 has a new internal name
