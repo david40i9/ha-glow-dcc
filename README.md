@@ -308,20 +308,22 @@ touches the past. If Home Assistant restarts part-way through a re-price it carr
 ## The Smart meter page
 
 A **Smart meter** item appears in the sidebar once the integration is set up.
-It has three tabs:
+Each meter keeps one colour and icon everywhere on the page: electricity
+import (bought from the grid) blue, export (sold to the grid) aqua, gas
+orange. It has two tabs:
 
-- **Overview:** yesterday's energy cost as the headline, then for each meter
-  what it used (or exported) yesterday compared with the week before, whether
-  that day is complete yet, today so far, and the rate now in pence. A meter
-  that has gone quiet shows one clear note instead of empty numbers.
-- **History:** daily use (split into off-peak and peak if you entered a
-  two-rate tariff), daily cost, and the newest 48 hours of hourly readings,
-  for the last 7, 30 or 90 days. Hover or tab onto a bar for its value, or
-  switch any chart to a table.
-- **Bright connection:** whether the link to Bright (Glowmarkt) is working,
-  when it last checked and checks next, how long your meter consents last,
-  how fresh each meter's data is, and an activity log in plain English
-  (repeats are counted, not repeated). The log is kept across restarts.
+- **History** (opens first): daily use (split into off-peak and peak, two
+  shades of blue, if you entered a two-rate tariff), daily cost, and the
+  newest 48 hours of hourly readings, for the last 7, 30 or 90 days. Hover or
+  tab onto a bar for its value, or switch any chart to a table.
+- **Overview:** yesterday's energy cost as the headline (or the newest full
+  day while readings are late), then for each meter what it used or exported
+  compared with the 7 days before, today so far, and the rate in pence. A
+  meter that has gone quiet shows one clear note. Below that, the **link to
+  Bright**: whether it's working, when it last checked and checks next, how
+  long your meter consents last, how fresh each meter's data is, and an
+  activity log in plain English that you can open and close (the newest 50
+  lines, or all of them). The log is kept across restarts.
 
 It draws its own charts from the same statistics as the Energy dashboard, so
 there's nothing else to install. To hide it, go to **Configure → Sidebar
