@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Needs **Home Assistant 2026.10 or later** (was 2026.9). The tests run
+  against 2026.10, so 2026.9 was never checked.
+- `hacs.json` says it's for Great Britain (`"country": "GB"`), which the
+  Marketplace catalog asks for, and drops `render_readme`, which is no longer
+  used.
+
 ## 0.4.0
 
 - The sidebar page is now called **UK Smart meter** and has been redesigned.
