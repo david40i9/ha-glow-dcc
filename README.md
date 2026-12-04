@@ -106,6 +106,8 @@ alongside this one.
 - **Sensors:** today and yesterday (usage and cost), unit rate, standing
   charge, the newest half hour with the last 24 hours for charts, when data
   last arrived, and an estimated meter reading.
+- **A "Smart meter" page in the sidebar** with all of that for each meter, and
+  graphs of the last 2 and 30 days. Nothing to set up.
 - **Warnings** in **Settings → Repairs** when data stops arriving, Glowmarkt
   refuses a meter's data, or permission to read your meter is about to run out.
 
@@ -282,6 +284,7 @@ Configure** you can:
 - **Ignore a property** you no longer live at. Its devices and sensors go, no
   data is imported for it, and the "Glowmarkt refuses data" warning stops.
   Statistics already imported are kept, and you can untick it later.
+- **Sidebar page:** show or hide the "Smart meter" page (see below).
 
 Without a tariff entered, the daily standing charge is taken from
 Glowmarkt's own tariff history (its earliest entry is also used for days
@@ -294,6 +297,24 @@ only those days and later are priced again, earlier days are kept), **only from
 now on** (nothing in the past changes), or **rebuild all cost history** (for when a
 price was entered wrongly). A price change that starts in the future never
 touches the past. If Home Assistant restarts part-way through a re-price it carries on.
+
+## The Smart meter page
+
+A **Smart meter** item appears in the sidebar once the integration is set up.
+For each property it shows, per meter:
+
+- tiles for today and yesterday (usage and cost), the unit rate, the standing
+  charge, the last half hour, the estimated meter reading (electricity) and
+  the "no new data" warning;
+- bar charts of hourly use over the last 2 days, and daily use and cost over
+  the last 30 days, from the same statistics as the Energy dashboard.
+
+It uses only Home Assistant's built-in cards, so there's nothing else to
+install. It's a fixed page, like the Energy dashboard: to change the layout,
+make your own dashboard from the same sensors and statistics. To hide it, go
+to **Configure → Sidebar page**. Everyone who uses this Home Assistant sees
+it. If it says it couldn't be loaded, refresh the browser (on the phone app,
+pull down to refresh) after an update.
 
 ## Sensors
 

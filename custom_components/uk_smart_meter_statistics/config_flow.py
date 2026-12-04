@@ -17,6 +17,7 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     DateSelector,
     NumberSelector,
     NumberSelectorConfig,
@@ -43,6 +44,7 @@ from .const import (
     DOMAIN,
     OPT_IGNORED,
     OPT_RECHECK_DAYS,
+    OPT_SHOW_PANEL,
     RECHECK_CHOICES,
     SUPPORTED_CLASSIFIERS,
 )
@@ -238,7 +240,24 @@ class GlowDccOptionsFlow(OptionsFlow):
         options.append("recheck_gaps")
         if self._entities():
             options.append("add_to_energy")
+        options.append("sidebar_page")
         return self.async_show_menu(step_id="init", menu_options=options)
+
+    async def async_step_sidebar_page(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show or hide the "Smart meter" page in the sidebar."""
+        if user_input is not None:
+            data = dict(self.config_entry.options)
+            data[OPT_SHOW_PANEL] = bool(user_input[OPT_SHOW_PANEL])
+            return self.async_create_entry(data=data)
+        current = bool(self.config_entry.options.get(OPT_SHOW_PANEL, True))
+        return self.async_show_form(
+            step_id="sidebar_page",
+            data_schema=vol.Schema(
+                {vol.Required(OPT_SHOW_PANEL, default=current): BooleanSelector()}
+            ),
+        )
 
     async def async_step_recheck_gaps(
         self, user_input: dict[str, Any] | None = None

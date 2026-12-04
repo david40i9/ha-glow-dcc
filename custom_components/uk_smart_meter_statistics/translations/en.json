@@ -64,7 +64,8 @@
           "cost_source": "Choose where cost comes from",
           "ignore_properties": "Ignore a property",
           "recheck_gaps": "Re-check older gaps",
-          "add_to_energy": "Add to the Energy dashboard"
+          "add_to_energy": "Add to the Energy dashboard",
+          "sidebar_page": "Sidebar page"
         }
       },
       "ignore_properties": {
@@ -118,6 +119,13 @@
       "add_to_energy": {
         "title": "Add to the Energy dashboard",
         "description": "Adds your electricity import (with export if there is any) and gas statistics as the grid and gas sources. Nothing is added if the dashboard already has a grid or gas source. Select Submit to go ahead."
+      },
+      "sidebar_page": {
+        "title": "Sidebar page",
+        "description": "The \"Smart meter\" page in the sidebar shows each meter's usage and cost for today and yesterday, the rates, the estimated meter reading, and graphs of the last 2 and 30 days. It is for everyone who uses this Home Assistant. With more than one account, the page stays while any account shows it.",
+        "data": {
+          "show_panel": "Show the Smart meter page in the sidebar"
+        }
       }
     },
     "error": {
