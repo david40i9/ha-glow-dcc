@@ -382,65 +382,103 @@ class UkSmartMeterPanel extends HTMLElement {
   async _overview() {
     const f = this._fmt;
     const meters = this._layout.properties.flatMap((p) => p.meters);
-    const daily = await this._stats(meters.map((m) => m.usage_statistic), 22, "day");
+    const daily = await this._stats(
+      meters.flatMap((m) => [m.usage_statistic, m.cost_statistic]).filter(Boolean), 22, "day");
     const wrap = el("div", { class: "stack" });
     const single = this._layout.properties.length === 1;
     for (const prop of this._layout.properties) {
       const section = el("section", {}, el("h2", {}, prop.title));
-      // One headline figure: yesterday's cost across the property's meters (export earns, so it's left out).
+      // One headline figure: yesterday's cost across the property's meters (export earns, so
+      // it's left out). While yesterday hasn't arrived, the newest full day stands in, labelled.
       const costMeters = prop.meters.filter((m) => m.entities.cost_yesterday && !this._isQuiet(m));
       if (single && costMeters.length) {
         const costs = costMeters.map((m) => num(this._state(m, "cost_yesterday")));
-        const known = costs.every((c) => c !== null);
-        const complete = costMeters.every((m) => this._state(m, "cost_yesterday")?.attributes?.complete);
+        let hero;
+        if (costs.every((c) => c !== null)) {
+          const complete = costMeters.every((m) => this._state(m, "cost_yesterday")?.attributes?.complete);
+          hero = ["Yesterday's energy cost", f.gbp(costs.reduce((a, b) => a + b, 0)),
+            statusChip(complete ? "good" : "info", complete ? "Complete" : "Still arriving")];
+        } else {
+          const days = costMeters.map((m) => this._fullDay(m)).filter(Boolean).sort();
+          const day = days[0]; // the newest day that is full for every meter
+          const total = day ? costMeters.map((m) => this._onDay(daily[m.cost_statistic], day)) : [];
+          hero = day && total.every((v) => v !== null)
+            ? [`Energy cost on ${f.day(new Date(`${day}T12:00:00`))}`, f.gbp(total.reduce((a, b) => a + b, 0)),
+              statusChip("info", "Newest full day: readings are running late")]
+            : ["Yesterday's energy cost", "—", el("span", { class: "sub" }, "Waiting for readings from Glowmarkt.")];
+        }
         section.append(el("div", { class: "hero" },
-          el("span", { class: "label" }, "Yesterday's energy cost"),
-          el("span", { class: "figure" }, known ? f.gbp(costs.reduce((a, b) => a + b, 0)) : "—"),
-          known ? statusChip(complete ? "good" : "info", complete ? "Complete" : "Still arriving")
-            : el("span", { class: "sub" }, "Waiting for yesterday's readings from Glowmarkt.")));
+          el("span", { class: "label" }, hero[0]), el("span", { class: "figure" }, hero[1]), hero[2]));
       }
       const grid = el("div", { class: "meters" });
-      for (const meter of prop.meters) grid.append(this._meterCard(meter, daily[meter.usage_statistic] || []));
+      for (const meter of prop.meters) grid.append(this._meterCard(meter, daily));
       section.append(grid);
       wrap.append(section);
     }
     return wrap;
   }
 
-  _meterCard(meter, days) {
+  // The newest local day this meter has every hour of: the day of its newest reading if
+  // that ends at midnight, otherwise the day before.
+  _fullDay(meter) {
+    const latest = this._latest(meter);
+    if (!latest) return null;
     const f = this._fmt;
+    return f.clock(latest) === "00:00" ? f.dayKey(new Date(latest.getTime() - 1))
+      : f.dayKey(new Date(latest.getTime() - 864e5));
+  }
+
+  _onDay(rows, key) {
+    const row = (rows || []).find((r) => this._fmt.dayKey(new Date(r.start)) === key);
+    return row && row.change !== null && row.change !== undefined ? row.change : null;
+  }
+
+  _meterCard(meter, daily) {
+    const f = this._fmt;
+    const days = daily[meter.usage_statistic] || [];
     const latest = this._latest(meter);
     const stale = this._state(meter, "stale_data");
-    const level = stale && stale.state === "on" ? "warning" : "good";
-    const head = el("div", { class: "card-head" }, el("h3", {}, meter.title),
-      statusChip(level, level === "good" ? `Data up to ${f.when(latest)}` : `No new data since ${f.when(latest)}`));
+    const chip = latest === null ? statusChip("info", "Waiting for data")
+      : stale && stale.state === "on" ? statusChip("warning", `No new data since ${f.when(latest)}`)
+        : statusChip("good", `Data up to ${f.when(latest)}`);
+    const head = el("div", { class: "card-head" }, el("h3", {}, meter.title), chip);
     if (this._isQuiet(meter)) return el("article", { class: "card" }, head, this._quietBanner(meter));
 
     const isExport = meter.key === "electricity_export";
-    const yesterday = num(this._state(meter, "usage_yesterday"));
-    const complete = this._state(meter, "usage_yesterday")?.attributes?.complete;
-    // Compare yesterday with the 7 days before it, matched by date (data can lag).
+    // Yesterday from the sensor; while it hasn't arrived, the newest full day from the statistics.
+    let dayKey = f.dayKey(new Date(Date.now() - 864e5));
+    let used = num(this._state(meter, "usage_yesterday"));
+    let cost = num(this._state(meter, "cost_yesterday"));
+    let note = used === null ? null : (this._state(meter, "usage_yesterday")?.attributes?.complete ? "Complete" : "Still arriving");
+    let dayLabel = "yesterday";
+    if (used === null && this._fullDay(meter)) {
+      dayKey = this._fullDay(meter);
+      used = this._onDay(days, dayKey);
+      cost = meter.cost_statistic ? this._onDay(daily[meter.cost_statistic], dayKey) : null;
+      dayLabel = `on ${f.day(new Date(`${dayKey}T12:00:00`))}`;
+      note = used === null ? null : "Newest full day";
+    }
+    // Compare that day with the 7 days before it, matched by date.
     const values = days.map((d) => d.change ?? null);
-    const yKey = f.dayKey(new Date(Date.now() - 864e5));
-    const fromKey = f.dayKey(new Date(Date.now() - 8 * 864e5));
+    const ref = new Date(`${dayKey}T12:00:00`);
+    const fromKey = f.dayKey(new Date(ref.getTime() - 7 * 864e5));
     const prior = days
-      .filter((d) => { const k = f.dayKey(new Date(d.start)); return k >= fromKey && k < yKey; })
+      .filter((d) => { const k = f.dayKey(new Date(d.start)); return k >= fromKey && k < dayKey; })
       .map((d) => d.change)
       .filter((v) => v !== null && v !== undefined);
     const avg = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : null;
     let delta = null;
-    if (yesterday !== null && avg) {
-      const pct = Math.round(((yesterday - avg) / avg) * 100);
+    if (used !== null && avg) {
+      const pct = Math.round(((used - avg) / avg) * 100);
       const better = isExport ? pct > 0 : pct < 0;
       delta = el("span", { class: `delta ${pct === 0 ? "" : better ? "up-good" : "up-bad"}` },
-        `${pct > 0 ? "▲" : pct < 0 ? "▼" : "•"} ${Math.abs(pct)}% vs 7-day average`);
+        `${pct > 0 ? "▲" : pct < 0 ? "▼" : "•"} ${Math.abs(pct)}% vs the 7 days before`);
     }
     const tiles = el("div", { class: "kpis" },
-      el("div", { class: "kpi" }, el("span", { class: "label" }, isExport ? "Exported yesterday" : "Used yesterday"),
-        el("span", { class: "value" }, f.kwh(yesterday)), delta,
-        yesterday !== null ? el("span", { class: "sub" }, complete ? "Complete" : "Still arriving") : null),
-      meter.entities.cost_yesterday ? el("div", { class: "kpi" }, el("span", { class: "label" }, "Cost yesterday"),
-        el("span", { class: "value" }, f.gbp(num(this._state(meter, "cost_yesterday"))))) : null,
+      el("div", { class: "kpi" }, el("span", { class: "label" }, `${isExport ? "Exported" : "Used"} ${dayLabel}`),
+        el("span", { class: "value" }, f.kwh(used)), delta, note ? el("span", { class: "sub" }, note) : null),
+      meter.entities.cost_yesterday ? el("div", { class: "kpi" }, el("span", { class: "label" }, `Cost ${dayLabel}`),
+        el("span", { class: "value" }, f.gbp(cost))) : null,
       el("div", { class: "kpi" }, el("span", { class: "label" }, "Today so far"),
         el("span", { class: "value" }, f.kwh(num(this._state(meter, "usage_today")))),
         el("span", { class: "sub" }, "Readings arrive hours late")),
