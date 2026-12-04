@@ -192,9 +192,6 @@ allow for Glow-compatible apps. Please:
 ## Installing
 
 <!-- ha-marketplace:exclude-start -->
-> The repository is private for now, so HACS can't add it and the Releases
-> page needs access to it. These steps are for when it goes public.
-
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=david40i9&repository=ha-glow-dcc&category=integration)
 
 **With the Marketplace (Home Assistant 2026.11 or later) or HACS
