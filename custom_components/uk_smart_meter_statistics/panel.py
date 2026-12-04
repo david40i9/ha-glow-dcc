@@ -23,8 +23,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import probatio as vol
-from homeassistant.components import frontend, panel_custom, websocket_api
-from homeassistant.components.http import StaticPathConfig
+from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http.server import StaticPathConfig
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.components.websocket_api.decorators import websocket_command
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 
@@ -141,7 +143,7 @@ def _graph(title: str, sid: str, period: str, days: int) -> dict[str, Any]:
 def panel_layout(hass: HomeAssistant) -> dict[str, Any]:
     """What the page shows: per property, one stack of cards per meter."""
     registry = er.async_get(hass)
-    properties = []
+    properties: list[dict[str, Any]] = []
     entries: list[GlowConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
     for entry in entries:
         by_property: dict[str, tuple[str, list[dict[str, Any]]]] = {}
@@ -159,11 +161,9 @@ def panel_layout(hass: HomeAssistant) -> dict[str, Any]:
     return {"properties": properties}
 
 
-@websocket_api.websocket_command({vol.Required("type"): WS_TYPE})
+@websocket_command({vol.Required("type"): WS_TYPE})
 @callback
-def ws_panel_layout(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> None:
+def ws_panel_layout(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send the page its layout."""
     connection.send_result(msg["id"], panel_layout(hass))
 
