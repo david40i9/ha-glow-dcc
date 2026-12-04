@@ -1,12 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
+The first public release.
+
+- The repository is public: install it from the Marketplace (Home Assistant
+  2026.11 or later) or HACS with the button in the README, or add it as a
+  custom repository.
 - Needs **Home Assistant 2026.10 or later** (was 2026.9). The tests run
   against 2026.10, so 2026.9 was never checked.
 - `hacs.json` says it's for Great Britain (`"country": "GB"`), which the
   Marketplace catalog asks for, and drops `render_readme`, which is no longer
   used.
+- The README leads with screenshots, explains why another Glow integration
+  exists, walks through adding it to the Energy dashboard, sets out how far
+  back it looks for late readings and how it's tested, and links its credits.
 
 ## 0.4.0
 
