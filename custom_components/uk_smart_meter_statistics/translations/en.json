@@ -122,7 +122,7 @@
       },
       "sidebar_page": {
         "title": "Sidebar page",
-        "description": "The \"Smart meter\" page in the sidebar shows each meter's usage and cost for today and yesterday, the rates, the estimated meter reading, and graphs of the last 2 and 30 days. It is for everyone who uses this Home Assistant. With more than one account, the page stays while any account shows it.",
+        "description": "The \"Smart meter\" page in the sidebar has an overview of each meter, charts of its history, and the state of the link to Bright with an activity log. It is for everyone who uses this Home Assistant. With more than one account, the page stays while any account shows it.",
         "data": {
           "show_panel": "Show the Smart meter page in the sidebar"
         }

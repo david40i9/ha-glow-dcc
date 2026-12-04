@@ -1,67 +1,287 @@
 // The "Smart meter" sidebar page of UK Smart Meter Statistics.
 //
-// It asks the integration which cards to show (the websocket command
-// "uk_smart_meter_statistics/panel", worked out in panel.py) and draws them
-// with Home Assistant's own built-in cards, through the card helpers that
-// Home Assistant offers custom cards. Nothing here decides what to show.
+// Three tabs: Overview (the numbers that matter per meter), History (daily and
+// hourly charts) and Bright connection (the link to Glowmarkt and a log of what
+// happened). What to show comes from the integration over two websocket
+// commands (worked out in panel.py); the readings come from Home Assistant's
+// long-term statistics. Charts are plain SVG drawn here: no chart library.
+//
+// Design rules followed (from the data-visualisation guidance): one headline
+// figure per view, stat tiles before charts, thin bars with a 2px surface gap
+// and 4px rounded tops, hairline grid, colour by meaning (two validated
+// colours for off-peak and peak), never two y-axes, status as icon + label,
+// tooltips on hover and keyboard focus, and a table view for every chart.
 
-const LAYOUT_COMMAND = "uk_smart_meter_statistics/panel";
+const DOMAIN = "uk_smart_meter_statistics";
+const TABS = [
+  ["overview", "Overview"],
+  ["history", "History"],
+  ["status", "Bright connection"],
+];
+// Validated with the palette checker (CVD ΔE 26.6 light / 27.5 dark).
+const SERIES = {
+  light: { offpeak: "#257de0", peak: "#f47230", single: "#257de0" },
+  dark: { offpeak: "#338ced", peak: "#e76624", single: "#338ced" },
+};
+const STATUS = { good: "#0aac23", warning: "#fbb315", serious: "#f18a59", critical: "#dc3c3d" };
+const STATUS_ICON = { good: "✓", warning: "!", serious: "!", critical: "×", info: "i" };
+const QUIET_DAYS = 3; // a meter this long without data gets a banner instead of charts
+const SVG = "http://www.w3.org/2000/svg";
+
+// ------------------------------------------------------------------ helpers
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function svg(tag, attrs = {}) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+function num(state) {
+  if (!state || state.state === "unknown" || state.state === "unavailable") return null;
+  const value = Number(state.state);
+  return Number.isFinite(value) ? value : null;
+}
+
+function niceStep(max, ticks = 4) {
+  if (max <= 0) return 1;
+  const raw = max / ticks;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const unit = [1, 2, 2.5, 5, 10].find((m) => m * pow >= raw) * pow;
+  return unit;
+}
+
+class Fmt {
+  constructor(hass) {
+    this.tz = hass.config.time_zone;
+    this.lang = hass.language || "en-GB";
+  }
+  parts(date) {
+    const out = {};
+    for (const p of new Intl.DateTimeFormat("en-GB", {
+      timeZone: this.tz, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(date)) out[p.type] = p.value;
+    return out;
+  }
+  dayKey(date) {
+    const p = this.parts(date);
+    return `${p.year}-${p.month}-${p.day}`;
+  }
+  clock(date) {
+    const p = this.parts(date);
+    return `${p.hour}:${p.minute}`;
+  }
+  day(date, withYear = false) {
+    return new Intl.DateTimeFormat(this.lang, {
+      timeZone: this.tz, day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}),
+    }).format(date);
+  }
+  weekday(date) {
+    return new Intl.DateTimeFormat(this.lang, { timeZone: this.tz, weekday: "short" }).format(date);
+  }
+  when(date) {
+    if (!date) return "—";
+    const today = this.dayKey(new Date());
+    const yesterday = this.dayKey(new Date(Date.now() - 864e5));
+    const key = this.dayKey(date);
+    const label = key === today ? "today" : key === yesterday ? "yesterday" : this.day(date, true);
+    return `${this.clock(date)} ${label}`;
+  }
+  ago(date) {
+    if (!date) return "";
+    const mins = Math.round((Date.now() - date.getTime()) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins} min ago`;
+    const hours = Math.round(mins / 60);
+    if (hours < 48) return `${hours} h ago`;
+    return `${Math.round(hours / 24)} days ago`;
+  }
+  kwh(v, digits = 1) {
+    return v === null ? "—" : `${v.toLocaleString(this.lang, { maximumFractionDigits: digits, minimumFractionDigits: digits })} kWh`;
+  }
+  gbp(v) {
+    return v === null ? "—" : `£${v.toLocaleString(this.lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  pence(gbp, unit) {
+    return gbp === null ? "—" : `${(gbp * 100).toLocaleString(this.lang, { maximumFractionDigits: 2 })}p${unit}`;
+  }
+}
+
+// Off-peak: which tariff period applies on a day, and whether a clock time is inside its window.
+function isOffpeak(periods, dayKey, clock) {
+  let period = null;
+  for (const p of periods) if (p.start <= dayKey) period = p;
+  if (!period) return false;
+  const { from, to } = period;
+  return from <= to ? clock >= from && clock < to : clock >= from || clock < to;
+}
+
+// ------------------------------------------------------------------- charts
+
+// A bar chart: one bar per item, stacked when there are two series.
+// items: [{ key, label, tick, values: [..], tip }], series: [{ name, color }]
+function barChart(fmt, { title, subtitle, series, items, unit, format }) {
+  const legend = series.length > 1
+    ? el("div", { class: "legend" }, series.map((s) =>
+      el("span", { class: "key" }, el("i", { style: `background:${s.color}` }), s.name)))
+    : null;
+  const plot = el("div", { class: "plot" });
+  const tip = el("div", { class: "tip", role: "status" });
+  const table = el("table", { class: "data", hidden: true },
+    el("thead", {}, el("tr", {}, el("th", {}, ""), series.map((s) => el("th", {}, s.name)),
+      series.length > 1 ? el("th", {}, "Total") : null)),
+    el("tbody", {}, items.map((it) => el("tr", {}, el("td", {}, it.label),
+      it.values.map((v) => el("td", {}, v === null ? "—" : format(v))),
+      series.length > 1 ? el("td", {}, format(it.values.reduce((a, b) => a + (b || 0), 0))) : null))));
+  const toggle = el("button", { class: "link", type: "button" }, "Table");
+  toggle.addEventListener("click", () => {
+    const showTable = table.hidden;
+    table.hidden = !showTable;
+    plot.hidden = showTable;
+    toggle.textContent = showTable ? "Chart" : "Table";
+  });
+  const card = el("figure", { class: "chart" },
+    el("div", { class: "chart-head" },
+      el("div", {}, el("h3", {}, title), subtitle ? el("p", { class: "sub" }, subtitle) : null),
+      toggle),
+    legend, plot, table, tip);
+
+  if (!items.length) {
+    plot.append(el("p", { class: "empty" }, "No readings in this period."));
+    toggle.hidden = true;
+    return card;
+  }
+
+  const draw = () => {
+    const width = Math.max(plot.clientWidth, 260);
+    const height = 180;
+    const pad = { l: 44, r: 8, t: 8, b: 24 };
+    const w = width - pad.l - pad.r;
+    const h = height - pad.t - pad.b;
+    const totals = items.map((it) => it.values.reduce((a, b) => a + (b || 0), 0));
+    const step = niceStep(Math.max(...totals, 0));
+    const top = Math.max(step, Math.ceil(Math.max(...totals, 0) / step) * step);
+    const band = w / items.length;
+    const barW = Math.max(2, Math.min(24, band - 2));
+    const y = (v) => pad.t + h - (v / top) * h;
+    const root = svg("svg", { width, height, role: "img", "aria-label": title });
+    for (let v = 0; v <= top + 1e-9; v += step) {
+      const yy = Math.round(y(v)) + 0.5;
+      root.append(svg("line", { x1: pad.l, x2: width - pad.r, y1: yy, y2: yy, class: v === 0 ? "base" : "grid" }));
+      const t = svg("text", { x: pad.l - 6, y: yy + 4, class: "tick", "text-anchor": "end" });
+      t.textContent = format(v, true);
+      root.append(t);
+    }
+    const every = Math.ceil(items.length / Math.max(1, Math.floor(w / 56)));
+    const sparseTicks = items.some((it) => it.tick === ""); // the caller already chose which to label
+    let lastTickX = -Infinity;
+    items.forEach((it, i) => {
+      const x = pad.l + i * band + (band - barW) / 2;
+      let base = 0;
+      it.values.forEach((v, s) => {
+        if (!v || v <= 0) return;
+        const y0 = y(base);
+        const y1 = y(base + v);
+        // 2px surface gap between stacked segments; the topmost one gets the rounded top.
+        const isTop = it.values.slice(s + 1).every((n) => !n || n <= 0);
+        const gap = base > 0 ? 2 : 0;
+        const segH = Math.max(0, y0 - y1 - gap);
+        if (segH <= 0) return;
+        const r = isTop ? Math.min(4, barW / 2, segH) : 0;
+        const yt = y1;
+        const d = `M${x},${yt + segH} V${yt + r} Q${x},${yt} ${x + r},${yt} H${x + barW - r} Q${x + barW},${yt} ${x + barW},${yt + r} V${yt + segH} Z`;
+        root.append(svg("path", { d, fill: series[s].color, class: "bar" }));
+        base += v;
+      });
+      if (it.tick && (sparseTicks ? x - lastTickX >= 44 : i % every === 0)) {
+        lastTickX = x;
+        const t = svg("text", { x: x + barW / 2, y: height - 6, class: "tick", "text-anchor": "middle" });
+        t.textContent = it.tick;
+        root.append(t);
+      }
+      // The whole band is the hover and focus target, not just the painted bar.
+      const hit = svg("rect", {
+        x: pad.l + i * band, y: pad.t, width: band, height: h, class: "hit", tabindex: 0,
+        "aria-label": `${it.label}: ${it.tip}`,
+      });
+      const show = () => {
+        tip.replaceChildren(el("strong", {}, it.tip), el("span", {}, it.label));
+        tip.style.left = `${Math.min(pad.l + i * band + band / 2, width - 90)}px`;
+        tip.classList.add("on");
+      };
+      hit.addEventListener("pointerenter", show);
+      hit.addEventListener("focus", show);
+      hit.addEventListener("pointerleave", () => tip.classList.remove("on"));
+      hit.addEventListener("blur", () => tip.classList.remove("on"));
+      root.append(hit);
+    });
+    plot.replaceChildren(root);
+  };
+  new ResizeObserver(() => { if (!plot.hidden) draw(); }).observe(plot);
+  return card;
+}
+
+// A small line of the last days, de-emphasised, with the newest point accented.
+function sparkline(values, accent) {
+  const width = 120;
+  const height = 32;
+  const pts = values.filter((v) => v !== null);
+  if (pts.length < 2) return null;
+  const max = Math.max(...pts) || 1;
+  const x = (i) => 2 + (i / (values.length - 1)) * (width - 4);
+  const y = (v) => height - 4 - (v / max) * (height - 8);
+  const d = values.map((v, i) => (v === null ? null : `${x(i)},${y(v)}`)).filter(Boolean).join(" L");
+  const root = svg("svg", { width, height, class: "spark", "aria-hidden": "true" });
+  root.append(svg("path", { d: `M${d}`, class: "spark-line" }));
+  const last = values.length - 1;
+  if (values[last] !== null) root.append(svg("circle", { cx: x(last), cy: y(values[last]), r: 4, fill: accent, class: "spark-dot" }));
+  return root;
+}
+
+function statusChip(level, text) {
+  return el("span", { class: `chip ${level}` }, el("i", { "aria-hidden": "true" }, STATUS_ICON[level] || "i"), text);
+}
+
+// ------------------------------------------------------------------- panel
 
 class UkSmartMeterPanel extends HTMLElement {
   constructor() {
     super();
-    this._cards = [];
-    this._started = false;
+    this._tab = localStorage.getItem(`${DOMAIN}.tab`) || "overview";
+    this._range = Number(localStorage.getItem(`${DOMAIN}.range`)) || 30;
+    this._layout = null;
     this._narrow = false;
-    this.attachShadow({ mode: "open" }).innerHTML = `
-      <style>
-        :host {
-          display: block;
-          min-height: 100%;
-          background: var(--primary-background-color);
-          color: var(--primary-text-color);
-        }
-        .toolbar {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          height: var(--header-height, 56px);
-          padding: 0 12px;
-          background: var(--app-header-background-color, var(--primary-color));
-          color: var(--app-header-text-color, var(--text-primary-color));
-          font-size: 20px;
-        }
-        .content { padding: 16px; max-width: 1600px; margin: 0 auto; }
-        h2 { margin: 24px 4px 12px; font-weight: 500; }
-        h2:first-child { margin-top: 4px; }
-        .cards {
-          display: grid;
-          gap: 16px;
-          grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-          align-items: start;
-        }
-        .message { padding: 24px 4px; color: var(--secondary-text-color); }
-      </style>
-      <div class="toolbar">
-        <ha-menu-button></ha-menu-button>
-        <span>Smart meter</span>
-      </div>
-      <div class="content"><div class="message">Loading…</div></div>
-    `;
+    this._renderedAt = 0;
+    this.attachShadow({ mode: "open" }).innerHTML = `<style>${STYLE}</style>
+      <div class="toolbar"><ha-menu-button></ha-menu-button><span>Smart meter</span></div>
+      <nav class="tabs" role="tablist"></nav>
+      <main class="content"><p class="message">Loading…</p></main>`;
   }
 
   set hass(hass) {
+    const first = !this._hass;
     this._hass = hass;
     const menu = this.shadowRoot.querySelector("ha-menu-button");
-    if (menu) {
-      menu.hass = hass;
-      menu.narrow = this._narrow;
-    }
-    for (const card of this._cards) card.hass = hass;
-    if (!this._started) {
-      this._started = true;
-      this._load();
-    }
+    if (menu) { menu.hass = hass; menu.narrow = this._narrow; }
+    this.toggleAttribute("dark", Boolean(hass.themes && hass.themes.darkMode));
+    if (first) this._start();
+    // Entity states change often; redraw the overview at most once a minute.
+    else if (this._tab === "overview" && Date.now() - this._renderedAt > 60000) this._render();
   }
 
   set narrow(narrow) {
@@ -72,48 +292,410 @@ class UkSmartMeterPanel extends HTMLElement {
 
   set panel(_panel) {}
 
-  async _load() {
-    const content = this.shadowRoot.querySelector(".content");
-    try {
-      const [layout, helpers] = await Promise.all([
-        this._hass.callWS({ type: LAYOUT_COMMAND }),
-        window.loadCardHelpers(),
-      ]);
-      content.replaceChildren();
-      if (!layout.properties.length) {
-        content.append(this._message(
-          "No smart meter data to show yet. Check Settings → Devices & services → " +
-          "UK Smart Meter Statistics, and Settings → Repairs."
-        ));
-        return;
-      }
-      for (const property of layout.properties) {
-        const title = document.createElement("h2");
-        title.textContent = property.title;
-        const grid = document.createElement("div");
-        grid.className = "cards";
-        for (const config of property.cards) {
-          const card = helpers.createCardElement(config);
-          card.hass = this._hass;
-          this._cards.push(card);
-          grid.append(card);
-        }
-        content.append(title, grid);
-      }
-    } catch (err) {
-      content.replaceChildren(this._message(
-        "The Smart meter page could not be loaded: " + (err && err.message ? err.message : err)
-      ));
+  disconnectedCallback() { clearInterval(this._timer); }
+
+  get _colors() { return this.hasAttribute("dark") ? SERIES.dark : SERIES.light; }
+
+  async _start() {
+    this._fmt = new Fmt(this._hass);
+    const nav = this.shadowRoot.querySelector(".tabs");
+    for (const [id, label] of TABS) {
+      nav.append(el("button", {
+        role: "tab", type: "button", "data-tab": id,
+        onclick: () => { this._tab = id; localStorage.setItem(`${DOMAIN}.tab`, id); this._render(); },
+      }, label));
     }
+    try {
+      this._layout = await this._hass.callWS({ type: `${DOMAIN}/panel` });
+    } catch (err) {
+      this._message(`The Smart meter page could not be loaded: ${err && err.message ? err.message : err}`);
+      return;
+    }
+    this._render();
+    clearInterval(this._timer);
+    this._timer = setInterval(() => { if (this._tab === "status") this._render(); }, 60000);
   }
 
   _message(text) {
-    const div = document.createElement("div");
-    div.className = "message";
-    div.textContent = text;
-    return div;
+    this.shadowRoot.querySelector(".content").replaceChildren(el("p", { class: "message" }, text));
+  }
+
+  async _render() {
+    this._renderedAt = Date.now();
+    for (const b of this.shadowRoot.querySelectorAll(".tabs button")) {
+      b.setAttribute("aria-selected", String(b.dataset.tab === this._tab));
+    }
+    const content = this.shadowRoot.querySelector(".content");
+    if (!this._layout.properties.length) {
+      this._message("No smart meter data to show yet. Check Settings → Devices & services → UK Smart Meter Statistics, and Settings → Repairs.");
+      return;
+    }
+    content.classList.add("busy"); // keep the old view, faded, while the new one loads
+    try {
+      const view = this._tab === "history" ? await this._history()
+        : this._tab === "status" ? await this._status()
+          : await this._overview();
+      content.replaceChildren(view);
+    } catch (err) {
+      content.replaceChildren(el("p", { class: "message" }, `Something went wrong drawing this tab: ${err && err.message ? err.message : err}`));
+    } finally {
+      content.classList.remove("busy");
+    }
+  }
+
+  _state(meter, kind) {
+    const id = meter.entities[kind];
+    return id ? this._hass.states[id] : undefined;
+  }
+
+  _latest(meter) {
+    const s = this._state(meter, "latest_data");
+    return s && s.state && !["unknown", "unavailable"].includes(s.state) ? new Date(s.state) : null;
+  }
+
+  _isQuiet(meter) {
+    const latest = this._latest(meter);
+    return latest !== null && Date.now() - latest.getTime() > QUIET_DAYS * 864e5;
+  }
+
+  async _stats(ids, days, period) {
+    if (!ids.length) return {};
+    const end = new Date();
+    const start = new Date(end.getTime() - days * 864e5);
+    return this._hass.callWS({
+      type: "recorder/statistics_during_period",
+      start_time: start.toISOString(), end_time: end.toISOString(),
+      statistic_ids: ids, period, types: ["change"],
+    });
+  }
+
+  _quietBanner(meter) {
+    const f = this._fmt;
+    return el("div", { class: "banner" },
+      el("p", {}, `No ${meter.title.toLowerCase()} readings since ${f.when(this._latest(meter))}. `,
+        "Glowmarkt hasn't received any from this meter; check the Bright app. ",
+        el("button", { class: "link", type: "button", onclick: () => { this._tab = "status"; this._render(); } }, "See Bright connection")));
+  }
+
+  // ------------------------------------------------------------- overview
+
+  async _overview() {
+    const f = this._fmt;
+    const meters = this._layout.properties.flatMap((p) => p.meters);
+    const daily = await this._stats(meters.map((m) => m.usage_statistic), 22, "day");
+    const wrap = el("div", { class: "stack" });
+    const single = this._layout.properties.length === 1;
+    for (const prop of this._layout.properties) {
+      const section = el("section", {}, el("h2", {}, prop.title));
+      // One headline figure: yesterday's cost across the property's meters (export earns, so it's left out).
+      const costMeters = prop.meters.filter((m) => m.entities.cost_yesterday && !this._isQuiet(m));
+      if (single && costMeters.length) {
+        const costs = costMeters.map((m) => num(this._state(m, "cost_yesterday")));
+        const known = costs.every((c) => c !== null);
+        const complete = costMeters.every((m) => this._state(m, "cost_yesterday")?.attributes?.complete);
+        section.append(el("div", { class: "hero" },
+          el("span", { class: "label" }, "Yesterday's energy cost"),
+          el("span", { class: "figure" }, known ? f.gbp(costs.reduce((a, b) => a + b, 0)) : "—"),
+          known ? statusChip(complete ? "good" : "info", complete ? "Complete" : "Still arriving")
+            : el("span", { class: "sub" }, "Waiting for yesterday's readings from Glowmarkt.")));
+      }
+      const grid = el("div", { class: "meters" });
+      for (const meter of prop.meters) grid.append(this._meterCard(meter, daily[meter.usage_statistic] || []));
+      section.append(grid);
+      wrap.append(section);
+    }
+    return wrap;
+  }
+
+  _meterCard(meter, days) {
+    const f = this._fmt;
+    const latest = this._latest(meter);
+    const stale = this._state(meter, "stale_data");
+    const level = stale && stale.state === "on" ? "warning" : "good";
+    const head = el("div", { class: "card-head" }, el("h3", {}, meter.title),
+      statusChip(level, level === "good" ? `Data up to ${f.when(latest)}` : `No new data since ${f.when(latest)}`));
+    if (this._isQuiet(meter)) return el("article", { class: "card" }, head, this._quietBanner(meter));
+
+    const isExport = meter.key === "electricity_export";
+    const yesterday = num(this._state(meter, "usage_yesterday"));
+    const complete = this._state(meter, "usage_yesterday")?.attributes?.complete;
+    // Compare yesterday with the 7 days before it, matched by date (data can lag).
+    const values = days.map((d) => d.change ?? null);
+    const yKey = f.dayKey(new Date(Date.now() - 864e5));
+    const fromKey = f.dayKey(new Date(Date.now() - 8 * 864e5));
+    const prior = days
+      .filter((d) => { const k = f.dayKey(new Date(d.start)); return k >= fromKey && k < yKey; })
+      .map((d) => d.change)
+      .filter((v) => v !== null && v !== undefined);
+    const avg = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : null;
+    let delta = null;
+    if (yesterday !== null && avg) {
+      const pct = Math.round(((yesterday - avg) / avg) * 100);
+      const better = isExport ? pct > 0 : pct < 0;
+      delta = el("span", { class: `delta ${pct === 0 ? "" : better ? "up-good" : "up-bad"}` },
+        `${pct > 0 ? "▲" : pct < 0 ? "▼" : "•"} ${Math.abs(pct)}% vs 7-day average`);
+    }
+    const tiles = el("div", { class: "kpis" },
+      el("div", { class: "kpi" }, el("span", { class: "label" }, isExport ? "Exported yesterday" : "Used yesterday"),
+        el("span", { class: "value" }, f.kwh(yesterday)), delta,
+        yesterday !== null ? el("span", { class: "sub" }, complete ? "Complete" : "Still arriving") : null),
+      meter.entities.cost_yesterday ? el("div", { class: "kpi" }, el("span", { class: "label" }, "Cost yesterday"),
+        el("span", { class: "value" }, f.gbp(num(this._state(meter, "cost_yesterday"))))) : null,
+      el("div", { class: "kpi" }, el("span", { class: "label" }, "Today so far"),
+        el("span", { class: "value" }, f.kwh(num(this._state(meter, "usage_today")))),
+        el("span", { class: "sub" }, "Readings arrive hours late")),
+      meter.entities.unit_rate ? el("div", { class: "kpi" }, el("span", { class: "label" }, "Rate now"),
+        el("span", { class: "value" }, f.pence(num(this._state(meter, "unit_rate")), "/kWh")),
+        el("span", { class: "sub" }, `Standing ${f.pence(num(this._state(meter, "standing_charge")), "/day")}`)) : null);
+    const reading = num(this._state(meter, "meter_reading"));
+    const spark = sparkline(values.slice(-14), this._colors.single);
+    const foot = el("div", { class: "card-foot" },
+      spark ? el("span", { class: "spark-wrap" }, spark, el("span", { class: "sub" }, "Last 14 days")) : null,
+      reading !== null ? el("span", { class: "sub" }, `Meter reading about ${reading.toLocaleString(f.lang, { maximumFractionDigits: 0 })} kWh`) : null);
+    return el("article", { class: "card" }, head, tiles, foot);
+  }
+
+  // -------------------------------------------------------------- history
+
+  async _history() {
+    const f = this._fmt;
+    const c = this._colors;
+    const meters = this._layout.properties.flatMap((p) => p.meters.map((m) => ({ ...m, property: p.title })));
+    const live = meters.filter((m) => !this._isQuiet(m));
+    const [hourly, dailyCost] = await Promise.all([
+      this._stats(live.map((m) => m.usage_statistic), this._range + 7, "hour"),
+      this._stats(live.map((m) => m.cost_statistic).filter(Boolean), this._range, "day"),
+    ]);
+    const rangeRow = el("div", { class: "filters", role: "group", "aria-label": "Period" },
+      [7, 30, 90].map((d) => el("button", {
+        type: "button", "aria-pressed": String(d === this._range),
+        onclick: () => { this._range = d; localStorage.setItem(`${DOMAIN}.range`, d); this._render(); },
+      }, `${d} days`)));
+    const wrap = el("div", { class: "stack" }, rangeRow);
+    const cutoff = f.dayKey(new Date(Date.now() - (this._range - 1) * 864e5));
+    for (const meter of meters) {
+      const section = el("section", {}, el("h2", {}, `${meter.title}${this._layout.properties.length > 1 ? ` · ${meter.property}` : ""}`));
+      if (this._isQuiet(meter)) { section.append(this._quietBanner(meter)); wrap.append(section); continue; }
+      const rows = (hourly[meter.usage_statistic] || []).filter((r) => r.change !== null && r.change !== undefined);
+      const split = meter.offpeak.length > 0;
+      const band = (date) => (isOffpeak(meter.offpeak, f.dayKey(date), f.clock(date)) ? 0 : 1);
+      // Daily use, from the hourly readings so each day splits into off-peak and peak.
+      const byDay = new Map();
+      for (const r of rows) {
+        const date = new Date(r.start);
+        const key = f.dayKey(date);
+        if (key < cutoff) continue;
+        const v = byDay.get(key) || { date, values: split ? [0, 0] : [0] };
+        v.values[split ? band(date) : 0] += r.change;
+        byDay.set(key, v);
+      }
+      const series = split
+        ? [{ name: "Off-peak", color: c.offpeak }, { name: "Peak", color: c.peak }]
+        : [{ name: meter.title, color: c.single }];
+      const kwh = (v, axis) => (axis ? `${Math.round(v * 10) / 10}` : f.kwh(v, 2));
+      const dayItems = [...byDay.values()].map((d) => ({
+        label: `${f.weekday(d.date)} ${f.day(d.date)}`, tick: f.day(d.date),
+        values: d.values, tip: split ? `${f.kwh(d.values[0])} off-peak · ${f.kwh(d.values[1])} peak` : f.kwh(d.values[0]),
+      }));
+      const grid = el("div", { class: "charts" });
+      grid.append(barChart(f, {
+        title: meter.key === "electricity_export" ? "Exported per day" : "Used per day",
+        subtitle: `Last ${this._range} days${split ? ", by rate" : ""}, kWh`, series, items: dayItems, format: kwh,
+      }));
+      if (meter.cost_statistic) {
+        const costItems = (dailyCost[meter.cost_statistic] || []).filter((r) => r.change !== null && r.change !== undefined)
+          .map((r) => { const date = new Date(r.start); return { label: `${f.weekday(date)} ${f.day(date)}`, tick: f.day(date), values: [r.change], tip: f.gbp(r.change) }; });
+        grid.append(barChart(f, {
+          title: "Cost per day", subtitle: `Last ${this._range} days, including the standing charge, £`,
+          series: [{ name: "Cost", color: c.single }], items: costItems,
+          format: (v, axis) => (axis ? `£${Math.round(v * 100) / 100}` : f.gbp(v)),
+        }));
+      }
+      // Hourly: the newest 48 hours that have arrived, not the 48 hours up to now.
+      const last48 = rows.slice(-48);
+      if (last48.length) {
+        const newest = new Date(last48[last48.length - 1].start + 3600e3);
+        const hourItems = last48.map((r) => {
+          const date = new Date(r.start);
+          const values = split ? [0, 0] : [0];
+          values[split ? band(date) : 0] = r.change;
+          return {
+            label: `${f.weekday(date)} ${f.day(date)} ${f.clock(date)}`,
+            tick: f.clock(date) === "00:00" ? f.day(date) : (f.clock(date).endsWith(":00") && Number(f.clock(date).slice(0, 2)) % 6 === 0 ? f.clock(date) : ""),
+            values, tip: f.kwh(r.change, 2),
+          };
+        });
+        grid.append(barChart(f, {
+          title: "Per hour, newest readings",
+          subtitle: `The 48 hours up to ${f.when(newest)}${split ? ", by rate" : ""}, kWh`, series, items: hourItems,
+          format: (v, axis) => (axis ? `${Math.round(v * 100) / 100}` : f.kwh(v, 2)),
+        }));
+      }
+      section.append(grid);
+      wrap.append(section);
+    }
+    return wrap;
+  }
+
+  // --------------------------------------------------------------- status
+
+  async _status() {
+    const f = this._fmt;
+    const { accounts } = await this._hass.callWS({ type: `${DOMAIN}/status` });
+    const wrap = el("div", { class: "stack" });
+    for (const acc of accounts) {
+      const success = acc.last_success ? new Date(acc.last_success) : null;
+      const error = acc.last_error ? { ...acc.last_error, when: new Date(acc.last_error.when) } : null;
+      const failing = error && (!success || error.when > success);
+      const refused = acc.meters.some((m) => m.refused);
+      const level = failing ? "serious" : refused ? "warning" : success ? "good" : "info";
+      const headline = failing ? `Last check failed ${f.ago(error.when)}`
+        : refused ? "Connected, but Glowmarkt refuses some data"
+          : success ? `Connected · last check ${f.ago(success)}` : "Waiting for the first check";
+      const facts = [
+        ["Last successful check", success ? `${f.when(success)} (${f.ago(success)})` : "Not yet"],
+        ["Next check", f.when(new Date(acc.next_poll))],
+        failing ? ["Last problem", `${error.message} (${f.when(error.when)})`] : null,
+        ["Sign-in renews by itself", acc.token_expires ? `current token valid until ${f.when(new Date(acc.token_expires))}` : "—"],
+        ...acc.consents.map((c) => [
+          `Permission to read ${c.kind === "mprn" ? "gas" : c.kind === "mpan" ? "electricity" : "meter"} (${c.kind.toUpperCase()})`,
+          c.valid_until ? `${c.verified ? "valid" : "not verified"} until ${f.day(new Date(c.valid_until), true)}` : (c.verified ? "valid" : "not verified"),
+        ]),
+      ].filter(Boolean);
+      const meterRows = acc.meters.map((m) => {
+        const latest = m.latest ? new Date(m.latest) : null;
+        const state = m.refused ? statusChip("critical", "Refused")
+          : m.stale ? statusChip("warning", "No new data")
+            : latest ? statusChip("good", "Arriving") : statusChip("info", "No data yet");
+        return el("tr", {}, el("td", {}, m.title), accounts.length > 1 || acc.properties.length > 1 ? el("td", {}, m.property) : null,
+          el("td", {}, latest ? `${f.when(latest)}` : "—", latest ? el("span", { class: "sub" }, ` · ${f.ago(latest)}`) : null),
+          el("td", { class: "num" }, String(m.missing_half_hours)), el("td", {}, state));
+      });
+      const showAll = el("button", { class: "link", type: "button" }, "Show all");
+      const log = el("ol", { class: "log" });
+      const drawLog = (limit) => {
+        log.replaceChildren(...acc.activity.slice(0, limit).map((e) => {
+          const when = new Date(e.when);
+          const mark = e.level === "error" ? statusChip("critical", "Error")
+            : e.level === "warning" ? statusChip("warning", "Warning")
+              : el("span", { class: "dot", "aria-label": "Info" });
+          return el("li", {},
+            el("span", { class: "when" }, f.when(when)),
+            mark,
+            el("span", { class: "msg" }, e.message,
+              e.count > 1 ? el("span", { class: "sub" }, ` · ${e.count} times, last ${f.when(new Date(e.last))}`) : null));
+        }));
+        showAll.hidden = acc.activity.length <= limit;
+      };
+      showAll.addEventListener("click", () => drawLog(acc.activity.length));
+      drawLog(25);
+      wrap.append(el("section", {},
+        el("h2", {}, acc.properties.join(" · ") || "Bright account"),
+        el("article", { class: "card" },
+          el("div", { class: "card-head" }, el("h3", {}, "Link to Bright (Glowmarkt)"), statusChip(level, headline)),
+          el("dl", { class: "facts" }, facts.map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]))),
+        el("article", { class: "card" },
+          el("h3", {}, "Meters"),
+          el("p", { class: "sub" }, "Smart meter data reaches Glowmarkt hours late, often in batches. Missing half hours counts gaps in the last 24 hours of data."),
+          el("table", { class: "data" },
+            el("thead", {}, el("tr", {}, el("th", {}, "Meter"), accounts.length > 1 || acc.properties.length > 1 ? el("th", {}, "Property") : null,
+              el("th", {}, "Newest reading"), el("th", { class: "num" }, "Missing half hours"), el("th", {}, "State"))),
+            el("tbody", {}, meterRows))),
+        el("article", { class: "card" },
+          el("div", { class: "card-head" }, el("h3", {}, "Activity"), showAll),
+          acc.activity.length ? log : el("p", { class: "sub" }, "Nothing logged yet."))));
+    }
+    return wrap;
   }
 }
+
+const STYLE = `
+:host { display:block; min-height:100%; background:var(--primary-background-color); color:var(--primary-text-color);
+  font-family: var(--ha-font-family-body, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --surface: var(--card-background-color, #fff); --ink-2: var(--secondary-text-color, #666);
+  --hair: var(--divider-color, rgba(0,0,0,.12)); --radius: var(--ha-card-border-radius, 12px);
+  --good:${STATUS.good}; --warning:${STATUS.warning}; --serious:${STATUS.serious}; --critical:${STATUS.critical}; }
+.toolbar { display:flex; align-items:center; gap:8px; height:var(--header-height,56px); padding:0 12px;
+  background:var(--app-header-background-color, var(--primary-color)); color:var(--app-header-text-color, var(--text-primary-color)); font-size:20px; }
+.tabs { display:flex; gap:4px; padding:0 16px; overflow-x:auto; border-bottom:1px solid var(--hair); background:var(--app-header-background-color, transparent); }
+.tabs button { background:none; border:0; border-bottom:2px solid transparent; color:var(--app-header-text-color, var(--ink-2));
+  opacity:.75; padding:12px 14px; font:inherit; font-weight:500; cursor:pointer; white-space:nowrap; }
+.tabs button[aria-selected="true"] { opacity:1; border-bottom-color:var(--primary-color); }
+.content { padding:16px; max-width:1400px; margin:0 auto; transition:opacity .15s; }
+.content.busy { opacity:.55; }
+.message, .empty { padding:24px 4px; color:var(--ink-2); }
+.stack > section + section { margin-top:28px; }
+h2 { margin:8px 4px 12px; font-size:1.25rem; font-weight:500; }
+h3 { margin:0; font-size:1rem; font-weight:500; }
+.sub { color:var(--ink-2); font-size:.85rem; }
+.card, .chart { background:var(--surface); border-radius:var(--radius); padding:16px;
+  box-shadow:var(--ha-card-box-shadow, none); border:1px solid var(--ha-card-border-color, var(--hair)); margin:0; }
+.stack .card + .card { margin-top:16px; }
+.card-head, .chart-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+.hero { display:flex; flex-direction:column; gap:6px; margin:4px 4px 20px; }
+.hero .label { color:var(--ink-2); }
+.hero > .chip, .hero > .sub { align-self:flex-start; }
+.hero .figure { font-size:52px; font-weight:600; line-height:1.05; }
+.meters { display:grid; gap:16px; grid-template-columns:repeat(auto-fill, minmax(min(100%, 420px), 1fr)); align-items:start; }
+.kpis { display:grid; gap:16px 20px; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); }
+.kpi { display:flex; flex-direction:column; gap:2px; }
+.kpi .label { color:var(--ink-2); font-size:.85rem; }
+.kpi .value { font-size:1.6rem; font-weight:600; }
+.delta { font-size:.85rem; color:var(--ink-2); }
+.delta.up-good { color: var(--success-color, #0aac23); }
+.delta.up-bad { color: var(--critical); }
+.card-foot { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;
+  margin-top:16px; padding-top:12px; border-top:1px solid var(--hair); }
+.spark-wrap { display:flex; align-items:center; gap:8px; }
+.spark-line { fill:none; stroke:var(--ink-2); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; opacity:.7; }
+.spark-dot { stroke:var(--surface); stroke-width:2; }
+.chip { display:inline-flex; align-items:center; gap:6px; font-size:.85rem; padding:2px 10px 2px 4px; border-radius:999px;
+  border:1px solid var(--hair); white-space:nowrap; color:var(--primary-text-color); }
+.chip i { font-style:normal; font-weight:700; font-size:.75rem; width:18px; height:18px; border-radius:50%;
+  display:inline-grid; place-items:center; color:#fff; background:var(--ink-2); }
+.chip.good i { background:var(--good); } .chip.warning i { background:var(--warning); color:#0b0b0b; }
+.chip.serious i { background:var(--serious); color:#0b0b0b; } .chip.critical i { background:var(--critical); }
+.banner { display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:8px; border:1px solid var(--hair); }
+.banner p { margin:0; }
+.filters { display:flex; gap:8px; margin:4px 4px 8px; flex-wrap:wrap; }
+.filters button { font:inherit; padding:6px 14px; border-radius:999px; border:1px solid var(--hair);
+  background:var(--surface); color:var(--primary-text-color); cursor:pointer; }
+.filters button[aria-pressed="true"] { border-color:var(--primary-color); box-shadow: inset 0 0 0 1px var(--primary-color); font-weight:600; }
+.charts { display:grid; gap:16px; grid-template-columns:repeat(auto-fill, minmax(min(100%, 460px), 1fr)); }
+.chart { position:relative; }
+.chart .sub { margin:2px 0 0; }
+.legend { display:flex; gap:16px; margin:-4px 0 8px; font-size:.85rem; color:var(--ink-2); }
+.legend .key { display:inline-flex; align-items:center; gap:6px; }
+.legend i { width:12px; height:12px; border-radius:3px; display:inline-block; }
+.plot { width:100%; min-height:180px; }
+.plot svg { display:block; overflow:visible; }
+.grid { stroke:var(--hair); stroke-width:1; }
+.base { stroke:var(--ink-2); stroke-width:1; opacity:.5; }
+.tick { fill:var(--ink-2); font-size:11px; font-variant-numeric:tabular-nums; }
+.hit { fill:transparent; outline:none; cursor:default; }
+.hit:hover, .hit:focus { fill:var(--primary-text-color); fill-opacity:.06; }
+.tip { position:absolute; top:56px; transform:translateX(-50%); pointer-events:none; opacity:0; transition:opacity .1s;
+  background:var(--surface); border:1px solid var(--hair); border-radius:8px; padding:6px 10px; font-size:.85rem;
+  display:flex; flex-direction:column; box-shadow:0 2px 8px rgba(0,0,0,.2); z-index:2; white-space:nowrap; }
+.tip.on { opacity:1; }
+.link { background:none; border:0; padding:0; font:inherit; color:var(--primary-color); cursor:pointer; }
+table.data { width:100%; border-collapse:collapse; font-size:.9rem; }
+table.data th, table.data td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--hair); vertical-align:top; }
+table.data th { color:var(--ink-2); font-weight:500; }
+table.data .num, table.data td:not(:first-child) { font-variant-numeric:tabular-nums; }
+.facts { display:grid; grid-template-columns:max-content 1fr; gap:8px 20px; margin:0; }
+.facts dt { color:var(--ink-2); } .facts dd { margin:0; }
+.log { list-style:none; margin:0; padding:0; }
+.log li { display:grid; grid-template-columns:10.5em max-content 1fr; gap:6px 12px; align-items:baseline;
+  padding:8px 0; border-bottom:1px solid var(--hair); }
+.log .dot { width:8px; height:8px; border-radius:50%; background:var(--ink-2); opacity:.6; justify-self:center; }
+.log .when { color:var(--ink-2); font-size:.85rem; font-variant-numeric:tabular-nums; }
+@media (max-width: 600px) {
+  .content { padding:12px 8px; } .hero .figure { font-size:44px; }
+  .facts { grid-template-columns:1fr; gap:2px; } .facts dd { margin-bottom:8px; }
+  .log li { grid-template-columns:1fr; gap:4px; }
+}
+`;
 
 if (!customElements.get("uk-smart-meter-panel")) {
   customElements.define("uk-smart-meter-panel", UkSmartMeterPanel);

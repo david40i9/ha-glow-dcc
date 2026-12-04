@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components import frontend
@@ -19,13 +20,29 @@ from custom_components.uk_smart_meter_statistics.panel import (
     PANEL_URL_PATH,
     WEBCOMPONENT,
     async_hide_panel_unless_wanted,
+    next_poll,
     panel_layout,
+    panel_status,
 )
 
-from .helpers import ACCOUNT_ID, mock_account, no_data
+from .helpers import ACCOUNT_ID, FIRST_TIME, mock_account, no_data
 
 ELEC = "00000000-0000-4000-8000-000000000004"
 ELEC_COST = "00000000-0000-4000-8000-000000000002"
+TARIFF = {
+    "tariffs": {
+        "electricity_import": [
+            {
+                "start": "2026-01-01",
+                "standing_charge": 50.0,
+                "unit_rate": 30.0,
+                "offpeak_rate": 7.5,
+                "offpeak_start": "23:00",
+                "offpeak_end": "06:00",
+            }
+        ]
+    }
+}
 
 
 async def _setup(
@@ -43,14 +60,6 @@ async def _setup(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     return entry
-
-
-def _all_cards(card: dict[str, Any]) -> list[dict[str, Any]]:
-    """A card and every card inside it."""
-    found = [card]
-    for inner in card.get("cards", []):
-        found.extend(_all_cards(inner))
-    return found
 
 
 async def test_page_is_in_the_sidebar_and_goes_on_unload(
@@ -100,39 +109,35 @@ async def test_page_stays_while_another_account_shows_it(
     assert not frontend.async_panel_exists(hass, PANEL_URL_PATH)
 
 
-async def test_layout_has_a_stack_per_meter_with_real_entities(
+async def test_layout_lists_each_meter_with_its_entities_and_statistics(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
     mock_account(aioclient_mock)
     no_data(aioclient_mock)
-    await _setup(hass, aioclient_mock)
+    await _setup(hass, aioclient_mock, options=TARIFF)
 
     layout = panel_layout(hass)
-    titles = [p["title"] for p in layout["properties"]]
-    assert titles == ["Smart meter - DCC Sourced", "Smart meter - DCC Sourced (old)"]
-
+    assert [p["title"] for p in layout["properties"]] == ["DCC Sourced", "DCC Sourced (old)"]
     first = layout["properties"][0]
-    headings = [c["cards"][0]["heading"] for c in first["cards"]]
-    assert headings == ["Electricity import", "Gas"]
+    assert [m["title"] for m in first["meters"]] == ["Electricity import", "Gas"]
 
-    elec = _all_cards(first["cards"][0])
-    tiles = {c["name"]: c["entity"] for c in elec if c["type"] == "tile"}
-    # Every tile points at an entity that exists.
-    assert all(hass.states.get(entity_id) is not None for entity_id in tiles.values())
-    assert {"Today", "Yesterday", "Cost today", "Unit rate", "No new data"} <= set(tiles)
-    assert "Meter reading (estimated)" in tiles
-
-    graphs = [c for c in elec if c["type"] == "statistics-graph"]
-    assert [g["entities"][0] for g in graphs] == [
-        f"{DOMAIN}:electricity_import_{ELEC.replace('-', '_')}",
-        f"{DOMAIN}:electricity_import_{ELEC.replace('-', '_')}",
-        f"{DOMAIN}:electricity_import_cost_{ELEC_COST.replace('-', '_')}",
-    ]
-
-    gas = _all_cards(first["cards"][1])
-    gas_tiles = {c["name"] for c in gas if c["type"] == "tile"}
+    elec, gas = first["meters"]
+    # Every entity the page reads exists.
+    assert all(hass.states.get(e) is not None for e in elec["entities"].values())
+    assert {"usage_today", "usage_yesterday", "cost_yesterday", "unit_rate", "stale_data"} <= set(
+        elec["entities"]
+    )
+    assert "meter_reading" in elec["entities"]
     # Gas meters read in cubic metres, so there is no estimated reading for gas.
-    assert "Meter reading (estimated)" not in gas_tiles
+    assert "meter_reading" not in gas["entities"]
+
+    assert elec["usage_statistic"] == f"{DOMAIN}:electricity_import_{ELEC.replace('-', '_')}"
+    assert (
+        elec["cost_statistic"] == f"{DOMAIN}:electricity_import_cost_{ELEC_COST.replace('-', '_')}"
+    )
+    # The off-peak window, for colouring the charts by rate.
+    assert elec["offpeak"] == [{"start": "2026-01-01", "from": "23:00", "to": "06:00"}]
+    assert gas["offpeak"] == []
 
 
 async def test_disabled_entities_are_left_out(
@@ -149,11 +154,12 @@ async def test_disabled_entities_are_left_out(
     )
     registry.async_update_entity(today, disabled_by=er.RegistryEntryDisabler.USER)
 
-    elec = _all_cards(panel_layout(hass)["properties"][0]["cards"][0])
-    assert today not in {c.get("entity") for c in elec}
+    elec = panel_layout(hass)["properties"][0]["meters"][0]
+    assert "usage_today" not in elec["entities"]
+    assert today not in elec["entities"].values()
 
 
-async def test_page_asks_for_its_layout_over_the_websocket(
+async def test_page_asks_for_its_layout_and_status_over_the_websocket(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     hass_ws_client: WebSocketGenerator,
@@ -166,3 +172,56 @@ async def test_page_asks_for_its_layout_over_the_websocket(
     reply = await client.receive_json()
     assert reply["success"]
     assert reply["result"] == panel_layout(hass)
+
+    await client.send_json_auto_id({"type": f"{DOMAIN}/status"})
+    reply = await client.receive_json()
+    assert reply["success"]
+    assert reply["result"]["accounts"][0]["properties"] == ["DCC Sourced", "DCC Sourced (old)"]
+
+
+async def test_status_shows_the_link_to_bright_and_the_log(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    await _setup(hass, aioclient_mock)
+
+    account = panel_status(hass)["accounts"][0]
+    assert account["last_success"] is not None
+    assert account["last_error"] is None
+    assert account["token_expires"] is not None
+    assert {m["title"] for m in account["meters"]} == {"Electricity import", "Gas"}
+    assert all(not m["refused"] for m in account["meters"])
+    # The old, unverified consent that ran out in May is left out.
+    assert [(c["kind"], c["verified"]) for c in account["consents"]] == [
+        ("mpan", True),
+        ("mprn", True),
+    ]
+    messages = [e["message"] for e in account["activity"]]
+    # Newest first: the check after the start.
+    assert messages[0] == "Checked Glowmarkt: no readings yet."
+    assert messages[-1].startswith("Started")
+
+
+async def test_a_failed_check_is_logged_and_shown(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_account(aioclient_mock)
+    aioclient_mock.get(FIRST_TIME, status=503)
+    await _setup(hass, aioclient_mock)
+
+    account = panel_status(hass)["accounts"][0]
+    assert account["last_success"] is None
+    assert "HTTP 503" in account["last_error"]["message"]
+    latest = account["activity"][0]
+    assert latest["level"] == "warning"
+    assert latest["message"].startswith("Couldn't get data from Glowmarkt")
+
+
+def test_next_poll_is_the_next_fixed_minute() -> None:
+    assert next_poll(datetime(2026, 12, 4, 17, 5, 30, tzinfo=UTC)) == datetime(
+        2026, 12, 4, 17, 7, tzinfo=UTC
+    )
+    assert next_poll(datetime(2026, 12, 4, 17, 37, tzinfo=UTC)) == datetime(
+        2026, 12, 4, 18, 7, tzinfo=UTC
+    )

@@ -34,13 +34,16 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.typing import ConfigType
 
+from .activity import INFO, ActivityLog
 from .api import GlowmarktAuthError, GlowmarktClient, GlowmarktError, VirtualEntity
 from .const import (
+    CATCHUP_MINUTES,
     DATA_ADD_ENERGY,
     DATA_WELCOME,
     DOMAIN,
     OPT_IGNORED,
     OPT_RECHECK_DAYS,
+    POLL_MINUTES,
     SUPPORTED_CLASSIFIERS,
     device_name,
 )
@@ -51,14 +54,11 @@ from .panel import (
     async_show_panel,
     shows_panel,
     ws_panel_layout,
+    ws_panel_status,
 )
 from .reprice import RepriceStore
 from .statistics import StatisticsImporter
 
-# Ask Glowmarkt to fetch new readings on each half hour, then poll a few
-# minutes later, when they are most likely to have arrived.
-CATCHUP_MINUTES = (0, 30)
-POLL_MINUTES = (7, 37)
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 SERVICE_SET_METER_READING = "set_meter_reading"
 SERVICE_RECHECK_GAPS = "recheck_gaps"
@@ -120,6 +120,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     hass.services.async_register(DOMAIN, SERVICE_RECHECK_GAPS, _recheck_gaps)
     websocket_api.async_register_command(hass, ws_panel_layout)
+    websocket_api.async_register_command(hass, ws_panel_status)
     return True
 
 
@@ -148,7 +149,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     await meter_readings.async_load()
     reprice = RepriceStore(hass, entry.entry_id)
     await reprice.async_load()
-    importer = StatisticsImporter(hass, entry, client, entities, meter_readings, reprice)
+    activity = ActivityLog(hass, entry.entry_id)
+    await activity.async_load()
+    activity.add(INFO, "Started: signed in to Bright and found your meters.")
+    importer = StatisticsImporter(hass, entry, client, entities, meter_readings, reprice, activity)
     entry.runtime_data = GlowRuntimeData(
         client=client,
         virtual_entities=entities,
@@ -313,6 +317,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> Non
     """Clear this account's warnings and saved meter readings when it is deleted."""
     await MeterReadingStore(hass, entry.entry_id).async_remove()
     await RepriceStore(hass, entry.entry_id).async_remove()
+    await ActivityLog(hass, entry.entry_id).async_remove()
     persistent_notification.async_dismiss(hass, f"{DOMAIN}_welcome_{entry.entry_id}")
     persistent_notification.async_dismiss(hass, f"{DOMAIN}_energy_{entry.entry_id}")
     registry = ir.async_get(hass)
