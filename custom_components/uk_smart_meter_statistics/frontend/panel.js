@@ -726,6 +726,7 @@ h2.meter-title .badge { width:32px; height:32px; --mdc-icon-size:20px; }
 .card, .chart { background:var(--surface); border-radius:var(--radius); padding:16px;
   box-shadow:var(--ha-card-box-shadow, none); border:1px solid var(--ha-card-border-color, var(--hair)); margin:0; }
 .stack .card + .card { margin-top:16px; }
+.stack .meters > .card { margin-top:0; } /* side by side in the grid, not stacked */
 .card-head, .chart-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
 .hero { display:flex; flex-direction:column; gap:6px; margin:4px 4px 20px; }
 .hero .label { color:var(--ink-2); }

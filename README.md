@@ -13,6 +13,11 @@ even when Glowmarkt receives the data hours late.
 > [report anything odd](https://github.com/david40i9/ha-glow-dcc/issues).
 > Never post passwords, meter numbers (MPAN/MPRN), serials or your address.
 
+![The UK Smart meter page in Home Assistant: electricity import per day split into off-peak and peak, cost per day, the newest 48 hours of hourly readings, and export per day](docs/images/history.png)
+
+*The **UK Smart meter** page this integration adds to your sidebar (sample
+data). More pictures [below](#the-uk-smart-meter-page).*
+
 **Works for smart meters in Great Britain** (England, Scotland and Wales) that
 send their data over the DCC, the national smart meter network. **Northern
 Ireland isn't covered**, because its meters aren't on the DCC.
@@ -106,8 +111,10 @@ alongside this one.
 - **Sensors:** today and yesterday (usage and cost), unit rate, standing
   charge, the newest half hour with the last 24 hours for charts, when data
   last arrived, and an estimated meter reading.
-- **A "UK Smart meter" page in the sidebar** with all of that for each meter, and
-  graphs of the last 2 and 30 days. Nothing to set up.
+- **A "UK Smart meter" page in the sidebar:** charts of each meter's history
+  (off-peak and peak, cost, the newest hourly readings), yesterday at a
+  glance, and the state of the link to Bright with a plain-English activity
+  log. Nothing to set up, nothing else to install.
 - **Warnings** in **Settings → Repairs** when data stops arriving, Glowmarkt
   refuses a meter's data, or permission to read your meter is about to run out.
 
@@ -307,29 +314,81 @@ touches the past. If Home Assistant restarts part-way through a re-price it carr
 
 ## The UK Smart meter page
 
-A **UK Smart meter** item appears in the sidebar once the integration is set up.
-Each meter keeps one colour and icon everywhere on the page: electricity
-import (bought from the grid) blue, export (sold to the grid) aqua, gas
-orange. It has two tabs:
+A **UK Smart meter** item appears in the sidebar once the integration is set
+up. Nothing to configure and nothing else to install: it draws its own charts
+from the same statistics as the Energy dashboard.
 
-- **History** (opens first): daily use (split into off-peak and peak, two
-  shades of blue, if you entered a two-rate tariff), daily cost, and the
-  newest 48 hours of hourly readings, for the last 7, 30 or 90 days. Hover or
-  tab onto a bar for its value, or switch any chart to a table.
-- **Overview:** yesterday's energy cost as the headline (or the newest full
-  day while readings are late), then for each meter what it used or exported
-  compared with the 7 days before, today so far, and the rate in pence. A
-  meter that has gone quiet shows one clear note. Below that, the **link to
-  Bright**: whether it's working, when it last checked and checks next, how
-  long your meter consents last, how fresh each meter's data is, and an
-  activity log in plain English that you can open and close (the newest 50
-  lines, or all of them). The log is kept across restarts.
+Each meter keeps one colour and icon everywhere on the page, so they never
+blur together:
 
-It draws its own charts from the same statistics as the Energy dashboard, so
-there's nothing else to install. To hide it, go to **Configure → Sidebar
-page**. Everyone who uses this Home Assistant sees it. If it says it couldn't
-be loaded after an update, refresh the browser (on the phone app, pull down
-to refresh).
+| Meter | Colour | Icon |
+|---|---|---|
+| Electricity import, bought from the grid | blue | ↓ pylon |
+| Electricity export, sold to the grid | aqua | ↑ pylon |
+| Gas | orange | flame |
+
+The pictures below use sample data.
+
+### History (opens first)
+
+![History tab: electricity import used per day split into off-peak and peak, cost per day, the newest 48 hours of hourly readings by rate, export per day and per hour, and a note that gas has gone quiet](docs/images/history.png)
+
+- **Used per day**, split into **off-peak** (light blue) and **peak** (dark
+  blue) when you've entered a two-rate tariff, so you can see how much of your
+  use lands on the cheap rate.
+- **Cost per day**, including the standing charge.
+- **Per hour, newest readings:** the latest 48 hours that have *arrived*, not
+  the 48 hours up to now. Smart meter data is often hours or days late, so a
+  chart of "the last 48 hours" would usually be empty.
+- **7, 30 or 90 days** at the top, for every chart.
+- Hover over (or tab onto) a bar for its exact value, or press **Table** on
+  any chart to see its numbers.
+
+### Overview
+
+![Overview tab: yesterday's energy cost as a headline, a card per meter with yesterday's use compared with the week before, today so far and the rate in pence, then the link to Bright with its connection status, the meters' freshness and the activity log](docs/images/overview.png)
+
+- **Yesterday's energy cost** as the headline, marked *Complete* or *Still
+  arriving*. While yesterday's readings are late, it shows the newest full day
+  instead and says so.
+- **One card per meter:** what it used or exported yesterday, compared with
+  the 7 days before (▲ or ▼), today so far, the rate now in pence and the
+  standing charge, a 14-day sparkline and the estimated meter reading.
+- **A meter that has gone quiet** for 3 days shows one clear note instead of
+  empty numbers.
+
+**Link to Bright**, at the bottom of the Overview, is the first place to look
+when something seems wrong:
+
+- **Connection to Glowmarkt:** whether the last check worked, when it was,
+  when the next one is, how long the sign-in lasts (it renews by itself), and
+  until when Glowmarkt has permission to read each meter.
+- **Meters:** each meter's newest reading, how many half hours are missing
+  from its last 24 hours, and whether data is arriving.
+- **Activity:** a plain-English log of what happened. It opens and closes,
+  shows the newest 50 lines (or all of them), and is kept across restarts. A
+  line that repeats is counted instead of repeated ("18 times, last 18:33").
+
+| Activity line | What it means | What to do |
+|---|---|---|
+| New readings saved, up to … | Fresh data arrived and is in your statistics. | Nothing. |
+| Checked Glowmarkt: nothing new … | Glowmarkt had nothing newer. Common: data arrives in batches. | Nothing, unless it lasts more than a day. |
+| Couldn't get data from Glowmarkt (…) | Glowmarkt was down or slow. | Nothing: it tries again at the next check. |
+| No new … data since … | A meter has sent nothing for over a day. | If it lasts, check the Bright app; if Bright shows nothing either, ask Hildebrand. |
+| Glowmarkt refuses … data | Permission to read that meter has probably run out. | Renew it in the Bright app. |
+| Glowmarkt's permission … ends on … | Permission runs out within 30 days. | Renew it in the Bright app. |
+| Bright rejected the saved email or password | The password changed. | Sign in again when Home Assistant asks. |
+| Fetching all history … / Re-checked … | Back-filling, or the daily look for late readings. | Nothing. |
+
+### On your phone
+
+![The page on a phone: History in Home Assistant's light theme and Overview in its dark theme](docs/images/phones.png)
+
+It follows your Home Assistant theme, light or dark, and fits a phone.
+
+To hide the page, go to **Configure → Sidebar page**. Everyone who uses this
+Home Assistant sees it. If it says it couldn't be loaded after an update,
+refresh the browser (in the phone app, pull down to refresh).
 
 ## Sensors
 
@@ -427,6 +486,9 @@ These appear in **Settings → Repairs** and clear themselves:
 
 ## If something looks wrong
 
+- **UK Smart meter → Overview → Link to Bright** shows whether the link
+  works, how fresh each meter's data is, and an activity log of what
+  happened (see the table [above](#overview)).
 - **Settings → Repairs** shows what the integration has noticed.
 - **Settings → Devices & services → UK Smart Meter Statistics → ⋮ → Download diagnostics**
   gives a file that is safe to share in an issue: your email, password,
