@@ -76,7 +76,7 @@
       },
       "add_tariff": {
         "title": "Add a tariff period",
-        "description": "Prices are in pence, as on your bill (including VAT). The period runs from its start date until the next period you add. For a two-rate tariff, fill in the off-peak rate and its times on the clock (for example 23:00 to 06:00); leave them empty for a single rate.",
+        "description": "Prices are in pence, as on your bill (including VAT). The period runs from its start date until the next period you add. For a two-rate tariff, fill in the off-peak rate and its times on the clock (for example 23:00 to 06:00); leave them empty for a single rate. The tariff applies to this meter at every property on your Bright account.",
         "data": {
           "meter": "Meter",
           "start": "Start date",

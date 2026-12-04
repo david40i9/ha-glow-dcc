@@ -125,13 +125,13 @@ def _parse_window(text: Any) -> tuple[time, time] | None:
 class Tariff:
     """The tariff Glowmarkt says it is applying to a resource.
 
-    Rates are in pence. ``rates`` holds one entry per tier; a flat tariff has
-    a single tier. This is shown for diagnosis only: on DCC accounts it is
-    often wrong for time-of-use tariffs.
+    Rates are in pence. ``rate`` is the flat rate (the first one listed);
+    ``windows`` hold time-of-use rates. This is shown for diagnosis only: on
+    DCC accounts it is often wrong for time-of-use tariffs.
     """
 
     standing_charge: float | None
-    rates: tuple[float, ...]
+    rate: float | None
     windows: tuple[RateWindow, ...] = ()
 
     def rate_at(self, when: datetime) -> float | None:
@@ -144,7 +144,7 @@ class Tariff:
         for window in self.windows:
             if window.contains(clock):
                 return window.rate
-        return self.rates[0] if self.rates else None
+        return self.rate
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,7 +476,7 @@ class GlowmarktClient:
             return None
         entry: Mapping[str, Any] = data[0]
         standing: float | None = None
-        rates: list[float] = []
+        flat: float | None = None  # the first flat rate listed
         windows: list[RateWindow] = []
         structure = entry.get("structure") or entry.get("plan") or []
         if isinstance(structure, list) and structure and isinstance(structure[0], Mapping):
@@ -491,19 +491,15 @@ class GlowmarktClient:
                     windows.append(RateWindow(window[0], window[1], float(tou)))
                     continue
                 rate = detail.get("rate", tou)
-                if isinstance(rate, int | float):
-                    rates.append(float(rate))
+                if flat is None and isinstance(rate, int | float):
+                    flat = float(rate)
         current = entry.get("currentRates")
         if isinstance(current, Mapping):
             if standing is None and isinstance(current.get("standingCharge"), int | float):
                 standing = float(current["standingCharge"])
-            if not rates and isinstance(current.get("rate"), int | float):
-                rates.append(float(current["rate"]))
-        return Tariff(
-            standing_charge=standing,
-            rates=tuple(rates),
-            windows=tuple(windows),
-        )
+            if flat is None and isinstance(current.get("rate"), int | float):
+                flat = float(current["rate"])
+        return Tariff(standing_charge=standing, rate=flat, windows=tuple(windows))
 
     async def get_standing_charge_history(self, resource_id: str) -> list[tuple[date, float]]:
         """Standing charges (pence per day) Glowmarkt has applied, oldest first.

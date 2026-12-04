@@ -5,8 +5,8 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
 even when Glowmarkt receives the data hours late.
 
-> **Status: beta (0.2.x).** Version 0.1 runs daily on the author's own account,
-> and there is a full test suite, but that is one account, one property and one
+> **Status: beta (0.2.x).** It runs daily on the author's own account, and
+> there is a full test suite, but that is one account, one property and one
 > tariff.
 > If you already use another Glow integration, install this one alongside it at
 > first, and
@@ -118,6 +118,10 @@ alongside this one.
 - **No export earnings.** Export cost isn't imported. The Energy dashboard can
   work out earnings itself from your export sensor and your export price.
 - **No Agile or other half-hourly-priced tariffs.**
+- **One tariff per meter type for the whole account.** A tariff you enter
+  applies to that meter (electricity or gas) at every property on your Bright
+  account. If two properties are on different tariffs, enter neither, or ignore
+  the one you don't need.
 - **Can't fill gaps Glowmarkt never receives**, and only re-reads the last 7
   days every poll. History Glowmarkt fills in later than that is picked up by
   the daily re-check of older gaps, within the period you choose.
@@ -264,7 +268,8 @@ Configure** you can:
 - **Add a tariff period** for electricity or gas: start date, standing charge
   (p/day), unit rate (p/kWh) and, for a two-rate tariff, the off-peak rate and
   its clock times (for example 23:00 to 06:00). Add a new period ahead of a
-  price change; history is priced by the period each day falls in.
+  price change; history is priced by the period each day falls in. The
+  tariff applies to that meter at every property on the account.
 - **Choose where cost comes from** for each meter: Glowmarkt's cost (the
   default) or your tariff.
 - **Add to the Energy dashboard:** adds your electricity (and gas) as the
@@ -381,7 +386,8 @@ These appear in **Settings → Repairs** and clear themselves:
 - **Glowmarkt refuses data**: usually expired permission or an old address.
 - **Access ends soon**: Glowmarkt's permission to read a meter runs out in
   the next 30 days. Renew it in the Bright app.
-- **Cost doesn't match your tariff**: see above.
+- **Cost doesn't match your tariff**: see above. One warning per property
+  and meter.
 
 ## If something looks wrong
 
@@ -400,11 +406,12 @@ These appear in **Settings → Repairs** and clear themselves:
 ## Development
 
 Tests use recorded, anonymised Glowmarkt responses in `tests/fixtures/`. No
-test talks to the real API.
+test talks to the real API. You need Python 3.14 on Linux or macOS (on
+Windows, use WSL): Home Assistant's test tools don't run on Windows itself.
 
 ```bash
-python -m venv .venv
-. .venv/bin/activate          # on Windows: .venv\Scripts\activate
+python3.14 -m venv .venv
+. .venv/bin/activate
 pip install -r requirements_test.txt
 ruff format --check . && ruff check .
 mypy
