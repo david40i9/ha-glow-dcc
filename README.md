@@ -1,5 +1,29 @@
 # UK Smart Meter Statistics for Home Assistant
 
+**Your smart meter's electricity and gas, hour by hour, with the cost: in
+Home Assistant's Energy dashboard and on a page of its own.**
+
+![The UK Smart meter page on a computer and a phone: electricity import per day split into off-peak and peak, cost per day and the newest hourly readings, beside the Overview with yesterday's cost and a card per meter](docs/images/hero.png)
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/images/history.png"><img src="docs/images/thumb-history.png" alt="History tab: use per day by rate, cost per day and the newest hourly readings, for each meter"></a><br>
+      <sub><b>History</b>: off-peak and peak, cost, the newest hourly readings</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/images/overview.png"><img src="docs/images/thumb-overview.png" alt="Overview tab: yesterday's cost, a card per meter, and the link to Bright with its activity log"></a><br>
+      <sub><b>Overview</b>: yesterday at a glance, and the link to Bright</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/images/phones.png"><img src="docs/images/thumb-phones.png" alt="The page on a phone, in Home Assistant's light and dark themes"></a><br>
+      <sub><b>On your phone</b>, light or dark</sub>
+    </td>
+  </tr>
+</table>
+
+<sub>Screenshots use sample data. Click any picture for full size.</sub>
+
 Half-hourly electricity and gas usage and cost from your smart meter, via the
 Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
@@ -12,11 +36,6 @@ even when Glowmarkt receives the data hours late.
 > first, and
 > [report anything odd](https://github.com/david40i9/ha-glow-dcc/issues).
 > Never post passwords, meter numbers (MPAN/MPRN), serials or your address.
-
-![The UK Smart meter page in Home Assistant: electricity import per day split into off-peak and peak, cost per day, the newest 48 hours of hourly readings, and export per day](docs/images/history.png)
-
-*The **UK Smart meter** page this integration adds to your sidebar (sample
-data). More pictures [below](#the-uk-smart-meter-page).*
 
 **Works for smart meters in Great Britain** (England, Scotland and Wales) that
 send their data over the DCC, the national smart meter network. **Northern
@@ -35,9 +54,8 @@ Once your Bright app shows your usage:
 3. **Add it to the Energy dashboard.** Setup asks whether to do this for you
    (default No). It only adds anything if your dashboard has no grid or gas
    source yet, and never changes one you already have. You can also do it
-   later under Configure. To do it by hand: **Settings → Dashboards → Energy**, then
-   pick the "Smart meter electricity import" (and gas) statistics and their
-   cost statistics for your grid and gas sources.
+   later under Configure, or by hand: see
+   [Adding it to the Energy dashboard](#adding-it-to-the-energy-dashboard).
 4. **Enter your tariff** (optional but recommended) under the integration's
    **Configure** button, so cost includes your standing charge.
 5. **Check Settings → Repairs** now and then. Data that stops arriving, or
@@ -71,34 +89,26 @@ sure, ask your energy supplier.
 **Firefox**. Use the phone app, or Chrome, Edge or Safari, to register and to
 check your data.
 
-## Why this exists
+## Why another Glow integration?
 
-DCC smart-meter data usually reaches Glowmarkt 2 to 8 hours after the half
-hour it describes, often in batches. An integration that asks for "today so
-far" and moves on records those late readings as zero, or never, and overnight
-use (cheap-rate charging, heating, batteries) is the most affected.
+Yes, there are already several Home Assistant integrations for Glow and
+Bright, and some of them paved the way for this one (see [Credits](#credits)).
+This one was built because the same problems kept coming up with them:
 
-This integration writes **long-term statistics** instead, stamped with the
-hour the energy was used, and re-reads the last 7 days on every poll so late
-data is slotted in and the totals after it are corrected.
+| The problem | What this integration does instead |
+|---|---|
+| **Late data is lost.** DCC smart meter data reaches Glowmarkt 2 to 8 hours late, often in batches. A sensor that asks for "today so far" and moves on records those readings as zero, or never, so overnight use (cheap-rate charging, heating, batteries) goes missing or lands in the wrong hour. | Writes **long-term statistics stamped with the hour the energy was used**, re-reads the last 7 days on every check so late readings slot in and the totals after them are corrected, and once a day looks further back (30 days by default, up to a year) for readings that arrived very late. |
+| **The cost is wrong.** Glowmarkt's half-hourly cost leaves out the standing charge, is often priced from the wrong tariff (a two-rate tariff at one flat rate), and its time-of-use windows run on UTC, an hour out all summer. | Adds the **standing charge**, prices from **your own tariff** if you enter it (one or two rates, dated price changes, off-peak on your clock), and **checks Glowmarkt's cost against your tariff every day**, with a warning if they disagree. |
+| **No history.** You start with an empty Energy dashboard. | **Back-fills everything Glowmarkt holds**, back to its first reading, on the first run. |
+| **It fails silently.** When a meter stops sending data, or Glowmarkt's permission to read it runs out, the numbers just freeze and nothing tells you. | Raises **warnings in Settings → Repairs**, and the **Link to Bright** section shows whether the connection works, how fresh each meter's data is, when consents run out, and a plain-English **activity log**. |
+| **You get sensors, then you're on your own.** You have to build a dashboard, often with chart cards from elsewhere. | Adds a **ready-made page to the sidebar** (pictures at the top), drawn by the integration itself, so there's nothing else to install. |
+| **It isn't kept up.** Some are no longer maintained, or never left pre-release, and break as Home Assistant changes. | Actively maintained, with **150+ automated tests**, type checks and Home Assistant's own validation on every change. |
 
-It also prices things properly: standing charge per day, two-rate tariffs with
-dated price changes, and a daily cross-check of Glowmarkt's own cost against
-your tariff (Glowmarkt's half-hourly cost can use the wrong tariff).
-
-### Other Glow integrations
-
-This is not a replacement for anyone's work, and it stands on it. The original
-[HandyHat/ha-hildebrandglow-dcc](https://github.com/HandyHat/ha-hildebrandglow-dcc)
-and its fork
-[jonandel/ha-hildebrandglow-dcc](https://github.com/jonandel/ha-hildebrandglow-dcc)
-showed what was possible, and are the right choice if you want a simple
-"usage today" sensor or live-style sensors. This integration was written from
-scratch, with their projects and Glowmarkt's API documentation as references,
-and has a different domain (`uk_smart_meter_statistics`), so it **runs side by side** with
-them and never touches them. If you want local, real-time power, a Glow
-display (IHD/CAD) with an MQTT integration is the better tool, and it can run
-alongside this one.
+It uses its own domain (`uk_smart_meter_statistics`), so it **runs side by
+side** with any other Glow integration and never touches it. That makes it
+easy to try alongside what you have and compare. If you want *live*,
+second-by-second power, a Glow display (IHD or CAD) with a local MQTT
+integration is the better tool, and it can run alongside this one too.
 
 ## What it does
 
@@ -264,15 +274,92 @@ are more likely to be there when the next poll reads them. It can't make the
 meter send data any sooner, so readings can still be hours late.
 
 To look at them without touching your Energy dashboard: **Developer tools →
-Statistics**, search for "Smart meter". To use them: **Settings → Dashboards →
-Energy**, add a grid consumption or gas source and pick the Smart meter statistic;
-for cost, choose "Use an entity tracking the total costs" and pick the
-matching cost statistic.
+Statistics**, search for "Smart meter". To use them, see
+[Adding it to the Energy dashboard](#adding-it-to-the-energy-dashboard).
 
 The first import after setup fetches all history in 10-day chunks, about 20
 seconds per stream for six months of data. If Glowmarkt refuses data for a
 meter (for example an old property whose consent has expired), that meter is
 skipped and a warning appears in Repairs.
+
+## Adding it to the Energy dashboard
+
+Home Assistant's Energy dashboard reads the **statistics** this integration
+writes ("Smart meter electricity import", "Smart meter gas" and their cost
+statistics). They're stamped with the hour the energy was actually used, so
+late readings land in the right place. In the pickers they show your property
+in brackets, for example *Smart meter electricity import (DCC Sourced)*.
+
+### The easy way: let the integration do it
+
+Say **Yes** when setup asks, or later go to **Settings → Devices & services →
+UK Smart Meter Statistics → Configure → Add to the Energy dashboard**. It adds:
+
+- electricity import as a **grid connection** (with export, if your account
+  has an export feed) and its cost statistic;
+- gas as a **gas source** and its cost statistic.
+
+It only does this when your Energy dashboard has **no grid and no gas source
+yet**. It never changes or replaces a source you already have: if you have
+one, it says so, and you can follow the steps below instead.
+
+### By hand
+
+Go to **Settings → Dashboards → Energy**.
+
+**Electricity:** on the **Electricity** tab, under *Electricity grid*,
+select **Add grid connection**. In *Configure grid connection*:
+
+| Field | Choose |
+|---|---|
+| Energy imported from grid | **Smart meter electricity import** (your property) |
+| Energy exported to grid | **Smart meter electricity export**, if you export (solar, battery). Otherwise leave it empty |
+| Display name | Anything, for example *Grid* |
+| Cost tracking | **Use an entity tracking the total costs**, then **Smart meter electricity import cost** |
+| Type of power measurement | **No power sensor**, unless you have a local one (Glowmarkt has no live power) |
+
+Export earnings aren't imported. If you export and want the dashboard to show
+what you earn, enter your export rate as a static price in the same dialog.
+
+**Gas:** on the **Gas** tab, select **Add gas source**. In *Configure gas
+consumption*:
+
+| Field | Choose |
+|---|---|
+| Gas consumption | **Smart meter gas** (your property) |
+| Cost tracking | **Use an entity tracking the total costs**, then **Smart meter gas cost** |
+
+Gas is in **kWh** (energy, as on your bill), not m³. Home Assistant won't mix
+the two, so don't add a gas volume sensor as well.
+
+**Save.** Past days show straight away, because the history was back-filled.
+Today fills in over the next few hours as Glowmarkt receives readings, and
+yesterday is usually complete by the morning (the
+[Overview](#overview) says when a day is complete).
+
+### Mistakes to avoid
+
+- **Picking a sensor instead of a statistic.** Anything ending in *today*,
+  *yesterday* or *last half hour* is a sensor for cards. It starts again each
+  day and its readings arrive late, so the Energy dashboard puts use in the
+  wrong hour or misses it. Pick the ones named **Smart meter …** that don't
+  end that way.
+- **Counting the same meter twice.** One meter, one source. If another Glow
+  integration, or a local meter (inverter, CT clamp, Glow display), already
+  feeds your grid connection, don't add this one's import as well.
+  *Tip:* keep the local meter for energy, it's live, and pick **Smart meter
+  electricity import cost** under *Cost tracking*. You get live readings and
+  this integration's accurate cost, standing charge included.
+- **Pricing with "Use an entity with current price" and the unit rate
+  sensor.** It works, but leaves out the standing charge and prices late
+  readings at the rate when they arrive, not when the energy was used. Use
+  **an entity tracking the total costs** instead.
+- **Expecting today's bars straight away.** Readings are hours late; see
+  above.
+
+Already using another Glow integration? You can run both and compare before
+you switch: see
+[Comparing it with another Glow integration](#comparing-it-with-another-glow-integration).
 
 ## Your tariff and cost
 
