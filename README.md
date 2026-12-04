@@ -166,7 +166,7 @@ integration is the better tool, and it can run alongside this one too.
   and choose it as the cost source if that matters.
 - **First import takes a while:** about 20 seconds per data stream (usage or
   cost) for six months.
-- **Home Assistant 2026.9 or later.**
+- **Home Assistant 2026.10 or later.**
 
 ## Terms and fair use
 

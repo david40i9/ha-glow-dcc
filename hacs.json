@@ -1,5 +1,5 @@
 {
   "name": "UK Smart Meter Statistics",
-  "homeassistant": "2026.9.0",
-  "render_readme": true
+  "homeassistant": "2026.10.0",
+  "country": "GB"
 }
