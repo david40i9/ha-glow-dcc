@@ -35,6 +35,8 @@ even when Glowmarkt receives the data hours late.
 > If you already use another Glow integration, install this one alongside it at
 > first, and
 > [report anything odd](https://github.com/david40i9/ha-glow-dcc/issues).
+> Feedback and challenges are welcome: see
+> [How it's tested, and your feedback](#how-its-tested-and-your-feedback).
 > Never post passwords, meter numbers (MPAN/MPRN), serials or your address.
 
 **Works for smart meters in Great Britain** (England, Scotland and Wales) that
@@ -609,6 +611,42 @@ Every pull request runs the same checks on GitHub, plus Home Assistant's
 Please never commit real API responses, meter numbers (MPAN/MPRN), serial
 numbers, addresses or credentials.
 
+## How it's tested, and your feedback
+
+**How it's tested:**
+
+- **150+ automated tests run on every change.** They cover late and missing
+  readings, the clock changes, back-filling, re-pricing when your tariff
+  changes, warnings with more than one property, Glowmarkt being down or
+  refusing a meter's data, and what the page is sent. They use recorded,
+  anonymised Glowmarkt responses, so no test talks to the real API.
+- **Style, strict type checks, Home Assistant's own `hassfest` and the HACS
+  validator** run on every pull request too. Nothing is merged unless they
+  pass.
+- **It runs every day on the author's own Home Assistant**, against a real
+  Bright account, and bigger changes are tried there before they're merged.
+- **The page is checked in a browser**, in light and dark, on a computer and a
+  phone.
+- **The whole code base has been audited** with
+  [ponytail](https://github.com/DietrichGebert/ponytail), a code-review plugin
+  for Claude Code, looking for bugs, risks and code that shouldn't be there.
+  What it found was fixed in 0.3.0.
+
+**What that doesn't cover:** real life beyond one account, one property and
+one two-rate tariff. Other setups (several properties, export without solar,
+SMETS1 meters moved to the DCC, other suppliers' quirks) haven't been seen for
+real yet; of those, only several properties is covered by the tests.
+
+**Your feedback is welcome, all of it.** It's tested, but it isn't finished
+and it won't be perfect. Bug reports, ideas, questions, "this is confusing",
+and challenges are all welcome: if you think something here is wrong, the
+approach included, please say so in an
+[issue](https://github.com/david40i9/ha-glow-dcc/issues). That includes the
+[comparison with other Glow integrations](#why-another-glow-integration): if
+you maintain one and think it's unfair or out of date, open an issue and it
+will be corrected. Pull requests are welcome too (see
+[Development](#development)).
+
 ## Reporting problems
 
 Open an [issue](https://github.com/david40i9/ha-glow-dcc/issues) with your Home
@@ -618,10 +656,24 @@ numbers and IDs. Please check anything else you paste for personal details.
 
 ## Credits
 
-Thanks to HandyHat and jonandel for the original Glow integration for Home
-Assistant, to Hildebrand for the Glowmarkt API, and to the authors of other
-Glow forks whose endpoint lists helped as a starting point. This project is
-not affiliated with or endorsed by Hildebrand, Glowmarkt or the DCC. "Bright" and
+Thanks to:
+
+- [HandyHat](https://github.com/HandyHat) for the original Glow integration for
+  Home Assistant, [ha-hildebrandglow-dcc](https://github.com/HandyHat/ha-hildebrandglow-dcc);
+- [jonandel](https://github.com/jonandel) for keeping it going in a
+  [fork](https://github.com/jonandel/ha-hildebrandglow-dcc);
+- the authors of the [other forks](https://github.com/HandyHat/ha-hildebrandglow-dcc/forks),
+  whose endpoint lists helped as a starting point;
+- [Hildebrand](https://www.hildebrand.co.uk/) for the
+  [Glowmarkt API](https://api.glowmarkt.com/api-docs/v0-1/resourcesys/) and the
+  Bright app;
+- [Claude](https://www.anthropic.com/claude), Anthropic's AI, which wrote
+  this integration with the author through
+  [Claude Code](https://claude.com/claude-code): the code, the tests, the
+  page and these docs. Without it, this integration wouldn't be available.
+
+This project was written from scratch and shares no code with them. It is not
+affiliated with or endorsed by Hildebrand, Glowmarkt or the DCC. "Bright" and
 "Glow" belong to their owners.
 
 ## Licence
