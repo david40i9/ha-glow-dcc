@@ -177,7 +177,20 @@ async def test_password_changed_mid_session(
 # ---------------------------------------------------------------- transport
 
 
-@pytest.mark.parametrize("status", [500, 502, 503, 429])
+@pytest.mark.parametrize("status", [429, 403, 404])
+async def test_other_4xx_is_a_request_error_and_not_retried(
+    client: GlowmarktClient, aioclient_mock: AiohttpClientMocker, status: int
+) -> None:
+    """Asking again at once won't help, and after a 429 it makes things worse."""
+    aioclient_mock.post(f"{BASE}/auth", json=auth_ok())
+    aioclient_mock.get(f"{BASE}/resource/{ELEC}/last-time", status=status)
+    with pytest.raises(GlowmarktRequestError, match=f"HTTP {status}"):
+        await client.get_last_time(ELEC)
+    gets = [call for call in aioclient_mock.mock_calls if call[0] == "GET"]
+    assert len(gets) == 1
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
 async def test_server_errors(
     client: GlowmarktClient, aioclient_mock: AiohttpClientMocker, status: int
 ) -> None:
