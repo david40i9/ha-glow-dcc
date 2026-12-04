@@ -1,25 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-- The sidebar page is now called **UK Smart meter**.
-- The Smart meter page now opens on **History**, and Overview and the link to
-  Bright share one tab. Each meter keeps its own colour and icon everywhere
-  (import blue, export aqua, gas orange), so import and export no longer look
-  alike; import's off-peak and peak are two shades of its blue. The activity
-  log opens and closes, and shows 50 lines with a "Show all".
+- The sidebar page is now called **UK Smart meter** and has been redesigned.
+  It draws its own charts, so there are no chart cards to install, and it
+  follows your light or dark theme.
+  - **History** (opens first): daily use split into off-peak and peak from
+    your two-rate tariff, daily cost, and the newest 48 hours of hourly
+    readings that have arrived (not the 48 hours up to now, which is often
+    empty when data is late), for 7, 30 or 90 days. Hover or tab onto a bar
+    for its value, or switch any chart to a table.
+  - **Overview:** yesterday's energy cost as the headline (the newest full day
+    while readings are late), then each meter's day compared with the 7 days
+    before, today so far and the rate in pence. A meter that has gone quiet
+    says so in one line.
+  - **Link to Bright**, on the Overview: whether the link to Glowmarkt works,
+    when it last checked and checks next, consent dates, how fresh each
+    meter's data is, and a plain-English **activity log** kept across
+    restarts. It opens and closes and shows 50 lines, with "Show all".
+  - Each meter keeps one colour and icon everywhere: import blue, export
+    aqua, gas orange. Import's off-peak and peak are two shades of its blue.
 - Fixed: a meter that went quiet before your tariff began (so its cost can
   never be priced) fetched its whole history again after every restart. It
   now only re-reads the last week, like any other meter.
-- The **Smart meter** page has been redesigned with three tabs. **Overview**
-  leads with yesterday's cost, then each meter's day compared with the week
-  before, today so far and the rate in pence; a meter that has gone quiet
-  says so in one line. **History** has daily use split by off-peak and peak,
-  daily cost and the newest 48 hours of hourly readings, for 7, 30 or 90 days,
-  with hover values and a table view. **Bright connection** shows whether the
-  link to Glowmarkt is working, when it checks next, consent dates, how fresh
-  each meter's data is, and a plain-English activity log kept across restarts.
-- The charts are drawn by the page itself: no chart cards to install.
+- The README has screenshots of the page and a table of what each activity
+  line means.
 
 ## 0.3.0
 
