@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The sidebar page is now called **UK Smart meter**.
 - The Smart meter page now opens on **History**, and Overview and the link to
   Bright share one tab. Each meter keeps its own colour and icon everywhere
   (import blue, export aqua, gas orange), so import and export no longer look

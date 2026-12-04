@@ -70,7 +70,7 @@ async def test_page_is_in_the_sidebar_and_goes_on_unload(
     entry = await _setup(hass, aioclient_mock)
 
     panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
-    assert panel.sidebar_title == "Smart meter"
+    assert panel.sidebar_title == "UK Smart meter"
     custom = panel.config["_panel_custom"]
     assert custom["name"] == WEBCOMPONENT
     # The file's hash is in the address, so an update isn't hidden by a cache.

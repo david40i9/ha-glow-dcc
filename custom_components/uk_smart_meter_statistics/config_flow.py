@@ -246,7 +246,7 @@ class GlowDccOptionsFlow(OptionsFlow):
     async def async_step_sidebar_page(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show or hide the "Smart meter" page in the sidebar."""
+        """Show or hide the "UK Smart meter" page in the sidebar."""
         if user_input is not None:
             data = dict(self.config_entry.options)
             data[OPT_SHOW_PANEL] = bool(user_input[OPT_SHOW_PANEL])

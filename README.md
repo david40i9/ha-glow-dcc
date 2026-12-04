@@ -106,7 +106,7 @@ alongside this one.
 - **Sensors:** today and yesterday (usage and cost), unit rate, standing
   charge, the newest half hour with the last 24 hours for charts, when data
   last arrived, and an estimated meter reading.
-- **A "Smart meter" page in the sidebar** with all of that for each meter, and
+- **A "UK Smart meter" page in the sidebar** with all of that for each meter, and
   graphs of the last 2 and 30 days. Nothing to set up.
 - **Warnings** in **Settings → Repairs** when data stops arriving, Glowmarkt
   refuses a meter's data, or permission to read your meter is about to run out.
@@ -291,7 +291,7 @@ Configure** you can:
 - **Ignore a property** you no longer live at. Its devices and sensors go, no
   data is imported for it, and the "Glowmarkt refuses data" warning stops.
   Statistics already imported are kept, and you can untick it later.
-- **Sidebar page:** show or hide the "Smart meter" page (see below).
+- **Sidebar page:** show or hide the "UK Smart meter" page (see below).
 
 Without a tariff entered, the daily standing charge is taken from
 Glowmarkt's own tariff history (its earliest entry is also used for days
@@ -305,9 +305,9 @@ now on** (nothing in the past changes), or **rebuild all cost history** (for whe
 price was entered wrongly). A price change that starts in the future never
 touches the past. If Home Assistant restarts part-way through a re-price it carries on.
 
-## The Smart meter page
+## The UK Smart meter page
 
-A **Smart meter** item appears in the sidebar once the integration is set up.
+A **UK Smart meter** item appears in the sidebar once the integration is set up.
 Each meter keeps one colour and icon everywhere on the page: electricity
 import (bought from the grid) blue, export (sold to the grid) aqua, gas
 orange. It has two tabs:

@@ -1,4 +1,4 @@
-// The "Smart meter" sidebar page of UK Smart Meter Statistics.
+// The "UK Smart meter" sidebar page of UK Smart Meter Statistics.
 //
 // Two tabs: History (daily and hourly charts, the default) and Overview (the
 // numbers that matter per meter, then the link to Bright (Glowmarkt) and a log
@@ -293,7 +293,7 @@ class UkSmartMeterPanel extends HTMLElement {
     this._narrow = false;
     this._renderedAt = 0;
     this.attachShadow({ mode: "open" }).innerHTML = `<style>${STYLE}</style>
-      <div class="toolbar"><ha-menu-button></ha-menu-button><span>Smart meter</span></div>
+      <div class="toolbar"><ha-menu-button></ha-menu-button><span>UK Smart meter</span></div>
       <nav class="tabs" role="tablist"></nav>
       <main class="content"><p class="message">Loading…</p></main>`;
   }
@@ -333,7 +333,7 @@ class UkSmartMeterPanel extends HTMLElement {
     try {
       this._layout = await this._hass.callWS({ type: `${DOMAIN}/panel` });
     } catch (err) {
-      this._message(`The Smart meter page could not be loaded: ${err && err.message ? err.message : err}`);
+      this._message(`The UK Smart meter page could not be loaded: ${err && err.message ? err.message : err}`);
       return;
     }
     this._render();
