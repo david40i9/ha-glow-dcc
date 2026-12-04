@@ -634,8 +634,8 @@ numbers, addresses or credentials.
 
 **What that doesn't cover:** real life beyond one account, one property and
 one two-rate tariff. Other setups (several properties, export without solar,
-SMETS1 meters moved to the DCC, other suppliers' quirks) are covered by the
-tests but haven't been seen for real yet.
+SMETS1 meters moved to the DCC, other suppliers' quirks) haven't been seen for
+real yet; of those, only several properties is covered by the tests.
 
 **Your feedback is welcome, all of it.** It's tested, but it isn't finished
 and it won't be perfect. Bug reports, ideas, questions, "this is confusing",
