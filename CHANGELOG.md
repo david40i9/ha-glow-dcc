@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Now in the Marketplace and HACS default catalog: the README's install steps lead with searching for it, with the custom repository step as a fallback.
+
 ## 0.4.1
 
 The first public release.
