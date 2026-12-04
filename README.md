@@ -618,10 +618,20 @@ numbers and IDs. Please check anything else you paste for personal details.
 
 ## Credits
 
-Thanks to HandyHat and jonandel for the original Glow integration for Home
-Assistant, to Hildebrand for the Glowmarkt API, and to the authors of other
-Glow forks whose endpoint lists helped as a starting point. This project is
-not affiliated with or endorsed by Hildebrand, Glowmarkt or the DCC. "Bright" and
+Thanks to:
+
+- [HandyHat](https://github.com/HandyHat) for the original Glow integration for
+  Home Assistant, [ha-hildebrandglow-dcc](https://github.com/HandyHat/ha-hildebrandglow-dcc);
+- [jonandel](https://github.com/jonandel) for keeping it going in a
+  [fork](https://github.com/jonandel/ha-hildebrandglow-dcc);
+- the authors of the [other forks](https://github.com/HandyHat/ha-hildebrandglow-dcc/forks),
+  whose endpoint lists helped as a starting point;
+- [Hildebrand](https://www.hildebrand.co.uk/) for the
+  [Glowmarkt API](https://api.glowmarkt.com/api-docs/v0-1/resourcesys/) and the
+  Bright app.
+
+This project was written from scratch and shares no code with them. It is not
+affiliated with or endorsed by Hildebrand, Glowmarkt or the DCC. "Bright" and
 "Glow" belong to their owners.
 
 ## Licence
