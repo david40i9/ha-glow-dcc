@@ -5,7 +5,7 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
 even when Glowmarkt receives the data hours late.
 
-> **Status: beta (0.3.x).** It runs daily on the author's own account, and
+> **Status: beta (0.4.x).** It runs daily on the author's own account, and
 > there is a full test suite, but that is one account, one property and one
 > tariff.
 > If you already use another Glow integration, install this one alongside it at
