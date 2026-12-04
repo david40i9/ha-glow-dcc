@@ -347,8 +347,8 @@ class StatisticsImporter:
         # day, to avoid a login attempt every poll.
         self.refused: dict[str, datetime] = {}
         self.last_success: datetime | None = None
-        # Latest daily cost comparison per meter (for diagnostics).
-        self.cost_checks: dict[str, list[DayCheck]] = {}
+        # Latest daily cost comparison per (property ID, meter key), for diagnostics.
+        self.cost_checks: dict[tuple[str, str], list[DayCheck]] = {}
         # Glowmarkt's standing charge history and current tariff per cost
         # resource, refreshed every few hours: (fetched at, value).
         self._glow_standing: dict[str, tuple[datetime, list[TariffPeriod]]] = {}
@@ -815,8 +815,10 @@ class StatisticsImporter:
         checks = compare_days(glow_hours, mine, usage_hours, tz)
         if not checks:
             return
-        self.cost_checks[pairing.usage.key] = checks
-        issue_id = f"cost_mismatch_{self.entry.entry_id}_{pairing.usage.key}"
+        self.cost_checks[(entity.ve_id, pairing.usage.key)] = checks
+        # Per property, like the other warnings: one property's check must not
+        # clear another's warning.
+        issue_id = f"cost_mismatch_{self.entry.entry_id}_{entity.ve_id}_{pairing.usage.key}"
         bad = [check for check in checks if check.disagrees]
         if not bad or source == SOURCE_TARIFF:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)

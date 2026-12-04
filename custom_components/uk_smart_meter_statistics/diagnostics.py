@@ -33,18 +33,23 @@ async def async_get_config_entry_diagnostics(
         "last_import": data.importer.last_success.isoformat()
         if data.importer.last_success
         else None,
-        "cost_checks": {
-            meter: [
-                {
-                    "day": check.day.isoformat(),
-                    "glow_gbp": round(check.glow_gbp, 4),
-                    "tariff_gbp": round(check.tariff_gbp, 4),
-                    "disagrees": check.disagrees,
-                }
-                for check in checks
-            ]
-            for meter, checks in data.importer.cost_checks.items()
-        },
+        # A list, not keyed by meter: two properties can have the same meter,
+        # and property IDs are left out.
+        "cost_checks": [
+            {
+                "meter": meter,
+                "days": [
+                    {
+                        "day": check.day.isoformat(),
+                        "glow_gbp": round(check.glow_gbp, 4),
+                        "tariff_gbp": round(check.tariff_gbp, 4),
+                        "disagrees": check.disagrees,
+                    }
+                    for check in checks
+                ],
+            }
+            for (_ve, meter), checks in data.importer.cost_checks.items()
+        ],
         "meters": [
             {
                 "meter": key,

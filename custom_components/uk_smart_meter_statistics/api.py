@@ -64,7 +64,7 @@ class GlowmarktConnectionError(GlowmarktError):
 
 
 class GlowmarktRequestError(GlowmarktError):
-    """The API rejected the request itself (HTTP 400), e.g. a window too long."""
+    """The API rejected the request (HTTP 4xx other than 401), e.g. a window too long."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,10 +308,14 @@ class GlowmarktClient:
 
         if status == 401:
             raise GlowmarktAuthError("Glowmarkt returned 401")
-        if status == 400:
+        if 400 <= status < 500:
+            # Not retried: asking again at once won't help, and after a 429
+            # (too many requests) it makes things worse.
             detail = body.get("error") if isinstance(body, Mapping) else None
-            raise GlowmarktRequestError(f"Glowmarkt rejected the request: {detail or 'HTTP 400'}")
-        if status >= 400:
+            raise GlowmarktRequestError(
+                f"Glowmarkt rejected the request: {detail or f'HTTP {status}'}"
+            )
+        if status >= 500:
             raise GlowmarktConnectionError(f"Glowmarkt returned HTTP {status}")
         if body is None:
             raise GlowmarktConnectionError("Glowmarkt returned a response that was not JSON")

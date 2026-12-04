@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: with more than one property on the account, the "cost doesn't match
+  your tariff" warning could vanish. Each property now has its own warning, so
+  a property whose cost agrees no longer clears another property's warning.
+  Diagnostics list the daily cost checks per property too (without the
+  property IDs).
+- Glowmarkt replies such as "too many requests" (429) or "not found" (404) are
+  no longer retried straight away. Retrying at once doesn't help, and after a
+  429 it makes the rate limit worse. The meter is simply tried again on the next
+  poll. Timeouts and server errors (5xx) are still retried twice, as before.
+
 ## 0.2.1
 
 - The today and yesterday sensors (usage and cost) have a new `complete`

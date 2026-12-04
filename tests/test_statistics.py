@@ -27,7 +27,11 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
 
-from custom_components.uk_smart_meter_statistics.api import GlowmarktClient, Reading
+from custom_components.uk_smart_meter_statistics.api import (
+    GlowmarktClient,
+    Reading,
+    VirtualEntity,
+)
 from custom_components.uk_smart_meter_statistics.const import DOMAIN
 from custom_components.uk_smart_meter_statistics.statistics import (
     PAIRINGS,
@@ -47,6 +51,7 @@ ELEC = "00000000-0000-4000-8000-000000000004"
 ELEC_COST = "00000000-0000-4000-8000-000000000002"
 GAS = "00000000-0000-4000-8000-000000000008"
 GAS_COST = "00000000-0000-4000-8000-000000000006"
+VE = "00000000-0000-4000-8000-0000000000d9"  # the first property in virtualentity.json
 STATISTICS = "custom_components.uk_smart_meter_statistics.statistics"
 ELEC_SID = statistic_id(PAIRINGS[0].usage, ELEC)
 COST_SID = statistic_id(PAIRINGS[0].cost, ELEC_COST)  # type: ignore[arg-type]
@@ -542,10 +547,29 @@ async def test_glow_cost_plus_standing_charge_and_mismatch_warning(
     assert cost[-1]["sum"] == pytest.approx(GLOW_DAY_GBP + 0.50)
 
     # Glowmarkt's £3.60 vs your tariff's £11.25 for the day: a Repairs warning.
-    assert _issue_ids(hass) == [f"cost_mismatch_{entry.entry_id}_electricity_import"]
-    checks = entry.runtime_data.importer.cost_checks["electricity_import"]
+    assert _issue_ids(hass) == [f"cost_mismatch_{entry.entry_id}_{VE}_electricity_import"]
+    checks = entry.runtime_data.importer.cost_checks[(VE, "electricity_import")]
     assert [c.day.isoformat() for c in checks] == ["2026-11-03"]
     assert checks[0].tariff_gbp == pytest.approx(TARIFF_DAY_GBP)
+
+
+async def test_a_second_property_that_agrees_keeps_the_first_ones_warning(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    """Each property has its own cost warning: one that agrees mustn't clear another's."""
+    entry = await _setup_with_options(hass, aioclient_mock, freezer, TARIFF)
+    importer = entry.runtime_data.importer
+    other = VirtualEntity(ve_id="other-property", name="Old address")
+    hours = {DAY + timedelta(hours=i): 1.0 for i in range(24)}  # one whole GMT day
+    same = {hour: 0.1 for hour in hours}
+    tz = dt_util.get_default_time_zone()
+    importer._check_cost(other, PAIRINGS[0], same, same, hours, tz, "glow")
+
+    assert _issue_ids(hass) == [f"cost_mismatch_{entry.entry_id}_{VE}_electricity_import"]
+    assert set(importer.cost_checks) == {
+        (VE, "electricity_import"),
+        ("other-property", "electricity_import"),
+    }
 
 
 async def test_cost_from_your_tariff(
