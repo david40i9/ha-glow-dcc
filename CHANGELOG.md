@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - New **Smart meter** page in the sidebar. For each property and meter it shows
   today and yesterday (usage and cost), the rates, the last half hour, the
