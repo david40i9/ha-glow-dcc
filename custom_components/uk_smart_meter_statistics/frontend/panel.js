@@ -1,30 +1,45 @@
-// The "Smart meter" sidebar page of UK Smart Meter Statistics.
+// The "UK Smart meter" sidebar page of UK Smart Meter Statistics.
 //
-// Three tabs: Overview (the numbers that matter per meter), History (daily and
-// hourly charts) and Bright connection (the link to Glowmarkt and a log of what
-// happened). What to show comes from the integration over two websocket
+// Two tabs: History (daily and hourly charts, the default) and Overview (the
+// numbers that matter per meter, then the link to Bright (Glowmarkt) and a log
+// of what happened). What to show comes from the integration over two websocket
 // commands (worked out in panel.py); the readings come from Home Assistant's
 // long-term statistics. Charts are plain SVG drawn here: no chart library.
 //
 // Design rules followed (from the data-visualisation guidance): one headline
 // figure per view, stat tiles before charts, thin bars with a 2px surface gap
-// and 4px rounded tops, hairline grid, colour by meaning (two validated
-// colours for off-peak and peak), never two y-axes, status as icon + label,
+// and 4px rounded tops, hairline grid, colour follows the meter (one validated
+// colour each; import's off-peak and peak are two shades of its blue), never
+// two y-axes, each meter also named by icon + label (never colour alone), status as icon + label,
 // tooltips on hover and keyboard focus, and a table view for every chart.
 
 const DOMAIN = "uk_smart_meter_statistics";
 const TABS = [
-  ["overview", "Overview"],
   ["history", "History"],
-  ["status", "Bright connection"],
+  ["overview", "Overview"],
 ];
-// Validated with the palette checker (CVD ΔE 26.6 light / 27.5 dark).
-const SERIES = {
-  light: { offpeak: "#257de0", peak: "#f47230", single: "#257de0" },
-  dark: { offpeak: "#338ced", peak: "#e76624", single: "#338ced" },
+// One colour per meter, the same everywhere on the page. Checked with the palette
+// validator on all pairs (worst CVD ΔE 12.6 light / 12.8 dark). Import's two rates
+// are two shades of its blue, checked as an ordered pair (light = off-peak).
+const COLORS = {
+  light: {
+    electricity_import: "#257de0", gas: "#f47230", electricity_export: "#00b894",
+    offpeak: "#84b9f3", peak: "#1b64be",
+  },
+  dark: {
+    electricity_import: "#338ced", gas: "#e76624", electricity_export: "#00a888",
+    offpeak: "#1757ac", peak: "#6aabf1",
+  },
+};
+// How each meter is named next to its colour, so it never rests on colour alone.
+const METER = {
+  electricity_import: { icon: "mdi:transmission-tower-import", glyph: "↓", note: "bought from the grid" },
+  electricity_export: { icon: "mdi:transmission-tower-export", glyph: "↑", note: "sold to the grid" },
+  gas: { icon: "mdi:fire", glyph: "▲", note: "gas used" },
 };
 const STATUS = { good: "#0aac23", warning: "#fbb315", serious: "#f18a59", critical: "#dc3c3d" };
 const STATUS_ICON = { good: "✓", warning: "!", serious: "!", critical: "×", info: "i" };
+const LOG_ROWS = 50; // activity rows shown before "Show all"
 const QUIET_DAYS = 3; // a meter this long without data gets a banner instead of charts
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -253,6 +268,15 @@ function sparkline(values, accent) {
   return root;
 }
 
+// A meter's name with its colour and icon: the identity used on every card and chart.
+function meterTitle(meter, color, tag = "h3", extra = null) {
+  const info = METER[meter.key] || { icon: "mdi:meter-electric", glyph: "•", note: "" };
+  const badge = el("span", { class: "badge", style: `background:${color}` },
+    customElements.get("ha-icon") ? el("ha-icon", { icon: info.icon }) : info.glyph);
+  return el(tag, { class: "meter-title" }, badge, el("span", {}, meter.title,
+    info.note ? el("span", { class: "note" }, ` · ${info.note}`) : null, extra));
+}
+
 function statusChip(level, text) {
   return el("span", { class: `chip ${level}` }, el("i", { "aria-hidden": "true" }, STATUS_ICON[level] || "i"), text);
 }
@@ -262,13 +286,14 @@ function statusChip(level, text) {
 class UkSmartMeterPanel extends HTMLElement {
   constructor() {
     super();
-    this._tab = localStorage.getItem(`${DOMAIN}.tab`) || "overview";
+    const saved = localStorage.getItem(`${DOMAIN}.tab`);
+    this._tab = TABS.some(([id]) => id === saved) ? saved : "history";
     this._range = Number(localStorage.getItem(`${DOMAIN}.range`)) || 30;
     this._layout = null;
     this._narrow = false;
     this._renderedAt = 0;
     this.attachShadow({ mode: "open" }).innerHTML = `<style>${STYLE}</style>
-      <div class="toolbar"><ha-menu-button></ha-menu-button><span>Smart meter</span></div>
+      <div class="toolbar"><ha-menu-button></ha-menu-button><span>UK Smart meter</span></div>
       <nav class="tabs" role="tablist"></nav>
       <main class="content"><p class="message">Loading…</p></main>`;
   }
@@ -294,7 +319,7 @@ class UkSmartMeterPanel extends HTMLElement {
 
   disconnectedCallback() { clearInterval(this._timer); }
 
-  get _colors() { return this.hasAttribute("dark") ? SERIES.dark : SERIES.light; }
+  get _colors() { return this.hasAttribute("dark") ? COLORS.dark : COLORS.light; }
 
   async _start() {
     this._fmt = new Fmt(this._hass);
@@ -308,12 +333,12 @@ class UkSmartMeterPanel extends HTMLElement {
     try {
       this._layout = await this._hass.callWS({ type: `${DOMAIN}/panel` });
     } catch (err) {
-      this._message(`The Smart meter page could not be loaded: ${err && err.message ? err.message : err}`);
+      this._message(`The UK Smart meter page could not be loaded: ${err && err.message ? err.message : err}`);
       return;
     }
     this._render();
     clearInterval(this._timer);
-    this._timer = setInterval(() => { if (this._tab === "status") this._render(); }, 60000);
+    this._timer = setInterval(() => { if (this._tab === "overview") this._render(); }, 60000);
   }
 
   _message(text) {
@@ -332,9 +357,7 @@ class UkSmartMeterPanel extends HTMLElement {
     }
     content.classList.add("busy"); // keep the old view, faded, while the new one loads
     try {
-      const view = this._tab === "history" ? await this._history()
-        : this._tab === "status" ? await this._status()
-          : await this._overview();
+      const view = this._tab === "history" ? await this._history() : await this._overview();
       content.replaceChildren(view);
     } catch (err) {
       content.replaceChildren(el("p", { class: "message" }, `Something went wrong drawing this tab: ${err && err.message ? err.message : err}`));
@@ -374,7 +397,7 @@ class UkSmartMeterPanel extends HTMLElement {
     return el("div", { class: "banner" },
       el("p", {}, `No ${meter.title.toLowerCase()} readings since ${f.when(this._latest(meter))}. `,
         "Glowmarkt hasn't received any from this meter; check the Bright app. ",
-        el("button", { class: "link", type: "button", onclick: () => { this._tab = "status"; this._render(); } }, "See Bright connection")));
+        el("button", { class: "link", type: "button", onclick: () => this._toStatus() }, "See the link to Bright")));
   }
 
   // ------------------------------------------------------------- overview
@@ -415,7 +438,18 @@ class UkSmartMeterPanel extends HTMLElement {
       section.append(grid);
       wrap.append(section);
     }
+    wrap.append(await this._status());
     return wrap;
+  }
+
+  // From a meter's note to the Bright link section further down the Overview.
+  async _toStatus() {
+    if (this._tab !== "overview") {
+      this._tab = "overview";
+      localStorage.setItem(`${DOMAIN}.tab`, "overview");
+      await this._render();
+    }
+    this.shadowRoot.querySelector("#bright")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // The newest local day this meter has every hour of: the day of its newest reading if
@@ -441,8 +475,10 @@ class UkSmartMeterPanel extends HTMLElement {
     const chip = latest === null ? statusChip("info", "Waiting for data")
       : stale && stale.state === "on" ? statusChip("warning", `No new data since ${f.when(latest)}`)
         : statusChip("good", `Data up to ${f.when(latest)}`);
-    const head = el("div", { class: "card-head" }, el("h3", {}, meter.title), chip);
-    if (this._isQuiet(meter)) return el("article", { class: "card" }, head, this._quietBanner(meter));
+    const color = this._colors[meter.key] || this._colors.electricity_import;
+    const head = el("div", { class: "card-head" }, meterTitle(meter, color), chip);
+    const card = (...body) => el("article", { class: "card meter", style: `--meter:${color}` }, head, ...body);
+    if (this._isQuiet(meter)) return card(this._quietBanner(meter));
 
     const isExport = meter.key === "electricity_export";
     // Yesterday from the sensor; while it hasn't arrived, the newest full day from the statistics.
@@ -486,11 +522,11 @@ class UkSmartMeterPanel extends HTMLElement {
         el("span", { class: "value" }, f.pence(num(this._state(meter, "unit_rate")), "/kWh")),
         el("span", { class: "sub" }, `Standing ${f.pence(num(this._state(meter, "standing_charge")), "/day")}`)) : null);
     const reading = num(this._state(meter, "meter_reading"));
-    const spark = sparkline(values.slice(-14), this._colors.single);
+    const spark = sparkline(values.slice(-14), color);
     const foot = el("div", { class: "card-foot" },
       spark ? el("span", { class: "spark-wrap" }, spark, el("span", { class: "sub" }, "Last 14 days")) : null,
       reading !== null ? el("span", { class: "sub" }, `Meter reading about ${reading.toLocaleString(f.lang, { maximumFractionDigits: 0 })} kWh`) : null);
-    return el("article", { class: "card" }, head, tiles, foot);
+    return card(tiles, foot);
   }
 
   // -------------------------------------------------------------- history
@@ -512,7 +548,9 @@ class UkSmartMeterPanel extends HTMLElement {
     const wrap = el("div", { class: "stack" }, rangeRow);
     const cutoff = f.dayKey(new Date(Date.now() - (this._range - 1) * 864e5));
     for (const meter of meters) {
-      const section = el("section", {}, el("h2", {}, `${meter.title}${this._layout.properties.length > 1 ? ` · ${meter.property}` : ""}`));
+      const color = c[meter.key] || c.electricity_import;
+      const section = el("section", { class: "meter-section", style: `--meter:${color}` },
+        meterTitle(meter, color, "h2", this._layout.properties.length > 1 ? ` · ${meter.property}` : null));
       if (this._isQuiet(meter)) { section.append(this._quietBanner(meter)); wrap.append(section); continue; }
       const rows = (hourly[meter.usage_statistic] || []).filter((r) => r.change !== null && r.change !== undefined);
       const split = meter.offpeak.length > 0;
@@ -529,7 +567,7 @@ class UkSmartMeterPanel extends HTMLElement {
       }
       const series = split
         ? [{ name: "Off-peak", color: c.offpeak }, { name: "Peak", color: c.peak }]
-        : [{ name: meter.title, color: c.single }];
+        : [{ name: meter.title, color }];
       const kwh = (v, axis) => (axis ? `${Math.round(v * 10) / 10}` : f.kwh(v, 2));
       const dayItems = [...byDay.values()].map((d) => ({
         label: `${f.weekday(d.date)} ${f.day(d.date)}`, tick: f.day(d.date),
@@ -545,7 +583,7 @@ class UkSmartMeterPanel extends HTMLElement {
           .map((r) => { const date = new Date(r.start); return { label: `${f.weekday(date)} ${f.day(date)}`, tick: f.day(date), values: [r.change], tip: f.gbp(r.change) }; });
         grid.append(barChart(f, {
           title: "Cost per day", subtitle: `Last ${this._range} days, including the standing charge, £`,
-          series: [{ name: "Cost", color: c.single }], items: costItems,
+          series: [{ name: "Cost", color }], items: costItems,
           format: (v, axis) => (axis ? `£${Math.round(v * 100) / 100}` : f.gbp(v)),
         }));
       }
@@ -580,7 +618,7 @@ class UkSmartMeterPanel extends HTMLElement {
   async _status() {
     const f = this._fmt;
     const { accounts } = await this._hass.callWS({ type: `${DOMAIN}/status` });
-    const wrap = el("div", { class: "stack" });
+    const wrap = el("div", { class: "stack", id: "bright" });
     for (const acc of accounts) {
       const success = acc.last_success ? new Date(acc.last_success) : null;
       const error = acc.last_error ? { ...acc.last_error, when: new Date(acc.last_error.when) } : null;
@@ -609,9 +647,13 @@ class UkSmartMeterPanel extends HTMLElement {
           el("td", {}, latest ? `${f.when(latest)}` : "—", latest ? el("span", { class: "sub" }, ` · ${f.ago(latest)}`) : null),
           el("td", { class: "num" }, String(m.missing_half_hours)), el("td", {}, state));
       });
-      const showAll = el("button", { class: "link", type: "button" }, "Show all");
+      // The log opens and closes (remembered), shows the newest 50, and can show all of it.
+      // Both choices survive the page's once-a-minute refresh.
+      const total = acc.activity.length;
+      const more = el("button", { class: "link", type: "button" });
       const log = el("ol", { class: "log" });
-      const drawLog = (limit) => {
+      const drawLog = () => {
+        const limit = this._logAll ? total : LOG_ROWS;
         log.replaceChildren(...acc.activity.slice(0, limit).map((e) => {
           const when = new Date(e.when);
           const mark = e.level === "error" ? statusChip("critical", "Error")
@@ -623,14 +665,24 @@ class UkSmartMeterPanel extends HTMLElement {
             el("span", { class: "msg" }, e.message,
               e.count > 1 ? el("span", { class: "sub" }, ` · ${e.count} times, last ${f.when(new Date(e.last))}`) : null));
         }));
-        showAll.hidden = acc.activity.length <= limit;
+        more.hidden = total <= LOG_ROWS;
+        more.textContent = this._logAll ? "Show fewer" : `Show all ${total}`;
       };
-      showAll.addEventListener("click", () => drawLog(acc.activity.length));
-      drawLog(25);
+      more.addEventListener("click", () => { this._logAll = !this._logAll; drawLog(); });
+      drawLog();
+      const warnings = acc.activity.filter((e) => e.level !== "info").length;
+      const activity = el("details", {
+        class: "card activity", open: localStorage.getItem(`${DOMAIN}.log`) !== "closed",
+        ontoggle: (ev) => localStorage.setItem(`${DOMAIN}.log`, ev.target.open ? "open" : "closed"),
+      },
+      el("summary", {}, el("h3", {}, "Activity"),
+        el("span", { class: "sub" }, `${total} entr${total === 1 ? "y" : "ies"}${warnings ? `, ${warnings} warning${warnings === 1 ? "" : "s"} or error${warnings === 1 ? "" : "s"}` : ""}`)),
+      total ? log : el("p", { class: "sub" }, "Nothing logged yet."),
+      el("div", { class: "log-foot" }, more));
       wrap.append(el("section", {},
-        el("h2", {}, acc.properties.join(" · ") || "Bright account"),
+        el("h2", {}, accounts.length > 1 ? `Link to Bright · ${acc.properties.join(" · ")}` : "Link to Bright"),
         el("article", { class: "card" },
-          el("div", { class: "card-head" }, el("h3", {}, "Link to Bright (Glowmarkt)"), statusChip(level, headline)),
+          el("div", { class: "card-head" }, el("h3", {}, "Connection to Glowmarkt"), statusChip(level, headline)),
           el("dl", { class: "facts" }, facts.map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]))),
         el("article", { class: "card" },
           el("h3", {}, "Meters"),
@@ -639,9 +691,7 @@ class UkSmartMeterPanel extends HTMLElement {
             el("thead", {}, el("tr", {}, el("th", {}, "Meter"), accounts.length > 1 || acc.properties.length > 1 ? el("th", {}, "Property") : null,
               el("th", {}, "Newest reading"), el("th", { class: "num" }, "Missing half hours"), el("th", {}, "State"))),
             el("tbody", {}, meterRows))),
-        el("article", { class: "card" },
-          el("div", { class: "card-head" }, el("h3", {}, "Activity"), showAll),
-          acc.activity.length ? log : el("p", { class: "sub" }, "Nothing logged yet."))));
+        activity));
     }
     return wrap;
   }
@@ -666,9 +716,17 @@ const STYLE = `
 h2 { margin:8px 4px 12px; font-size:1.25rem; font-weight:500; }
 h3 { margin:0; font-size:1rem; font-weight:500; }
 .sub { color:var(--ink-2); font-size:.85rem; }
+.meter-title { display:flex; align-items:center; gap:10px; margin:0; }
+.meter-title .note { color:var(--ink-2); font-weight:400; font-size:.85em; }
+.badge { width:28px; height:28px; border-radius:8px; display:inline-grid; place-items:center; flex:none;
+  color:#fff; font-weight:700; --mdc-icon-size:18px; }
+h2.meter-title .badge { width:32px; height:32px; --mdc-icon-size:20px; }
+.card.meter { border-left:4px solid var(--meter); }
+.meter-section .chart { border-top:3px solid var(--meter); }
 .card, .chart { background:var(--surface); border-radius:var(--radius); padding:16px;
   box-shadow:var(--ha-card-box-shadow, none); border:1px solid var(--ha-card-border-color, var(--hair)); margin:0; }
 .stack .card + .card { margin-top:16px; }
+.stack .meters > .card { margin-top:0; } /* side by side in the grid, not stacked */
 .card-head, .chart-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
 .hero { display:flex; flex-direction:column; gap:6px; margin:4px 4px 20px; }
 .hero .label { color:var(--ink-2); }
@@ -723,6 +781,13 @@ table.data th { color:var(--ink-2); font-weight:500; }
 table.data .num, table.data td:not(:first-child) { font-variant-numeric:tabular-nums; }
 .facts { display:grid; grid-template-columns:max-content 1fr; gap:8px 20px; margin:0; }
 .facts dt { color:var(--ink-2); } .facts dd { margin:0; }
+details.activity > summary { display:flex; align-items:baseline; gap:12px; cursor:pointer; list-style:none; }
+details.activity > summary::-webkit-details-marker { display:none; }
+details.activity > summary::before { content:"▸"; color:var(--ink-2); transition:transform .15s; }
+details.activity[open] > summary::before { transform:rotate(90deg); }
+details.activity[open] > summary { margin-bottom:8px; }
+.log-foot { padding-top:8px; }
+.stack details.card { margin-top:16px; }
 .log { list-style:none; margin:0; padding:0; }
 .log li { display:grid; grid-template-columns:10.5em max-content 1fr; gap:6px 12px; align-items:baseline;
   padding:8px 0; border-bottom:1px solid var(--hair); }

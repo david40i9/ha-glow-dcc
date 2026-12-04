@@ -600,8 +600,17 @@ class StatisticsImporter:
         summary = self.summaries.setdefault((entity.ve_id, pairing.usage.key), MeterSummary())
         summary.periods = periods
         since = local_day(end, tz) - timedelta(days=SUMMARY_DAYS - 1)
+        # Priced from your tariff, cost exists only from its first period: a
+        # meter with no usage since then has nothing to price (see _window_start).
+        source = self.entry.options.get(OPT_COST_SOURCE, {}).get(pairing.usage.key, SOURCE_GLOW)
+        use_mine = bool(periods) and (source == SOURCE_TARIFF or cost is None)
+        priced_from = (
+            local_midnight(datetime.combine(periods[0].start, time(12), tzinfo=tz), tz)
+            if use_mine
+            else None
+        )
 
-        start = await self._window_start(sids, usage, end, summary)
+        start = await self._window_start(sids, usage, end, summary, priced_from)
         recheck_from = self._recheck_window(usage, end)
         if recheck_from is not None and start is not None:
             start = min(start, recheck_from)
@@ -657,8 +666,6 @@ class StatisticsImporter:
             }
         mine = tariff_cost_hours(readings, usage_hours, periods, tz) if periods else {}
 
-        source = self.entry.options.get(OPT_COST_SOURCE, {}).get(pairing.usage.key, SOURCE_GLOW)
-        use_mine = bool(periods) and (source == SOURCE_TARIFF or cost is None)
         unit_cost = mine if use_mine else glow_hours
         # The standing charge comes from your tariff if you have entered one,
         # otherwise from Glowmarkt's own tariff history.
@@ -916,13 +923,28 @@ class StatisticsImporter:
         )
 
     async def _window_start(
-        self, sids: list[str], usage: Resource, end: datetime, summary: MeterSummary
+        self,
+        sids: list[str],
+        usage: Resource,
+        end: datetime,
+        summary: MeterSummary,
+        priced_from: datetime | None = None,
     ) -> datetime | None:
-        """Where this poll's fetch window begins."""
+        """Where this poll's fetch window begins.
+
+        An empty statistic means a full back-fill, except a cost priced from
+        your tariff when the meter has no usage since the tariff's first day:
+        there is nothing to price, and without this every restart would fetch
+        the whole history again (a gas meter gone quiet before its tariff began).
+        """
         last_starts = [await self._last_stat_start(sid) for sid in sids]
+        usage_last = last_starts[0]
+        nothing_to_price = (
+            priced_from is not None and usage_last is not None and usage_last < priced_from
+        )
         if any(
-            last is None and sid not in self._backfilled
-            for sid, last in zip(sids, last_starts, strict=True)
+            last is None and sid not in self._backfilled and not (i > 0 and nothing_to_price)
+            for i, (sid, last) in enumerate(zip(sids, last_starts, strict=True))
         ):
             first = await self.client.get_first_time(usage.resource_id)
             if first is None:

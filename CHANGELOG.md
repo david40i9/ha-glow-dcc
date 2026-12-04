@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The sidebar page is now called **UK Smart meter**.
+- The Smart meter page now opens on **History**, and Overview and the link to
+  Bright share one tab. Each meter keeps its own colour and icon everywhere
+  (import blue, export aqua, gas orange), so import and export no longer look
+  alike; import's off-peak and peak are two shades of its blue. The activity
+  log opens and closes, and shows 50 lines with a "Show all".
+- Fixed: a meter that went quiet before your tariff began (so its cost can
+  never be priced) fetched its whole history again after every restart. It
+  now only re-reads the last week, like any other meter.
 - The **Smart meter** page has been redesigned with three tabs. **Overview**
   leads with yesterday's cost, then each meter's day compared with the week
   before, today so far and the rate in pence; a meter that has gone quiet

@@ -1,4 +1,4 @@
-"""The "Smart meter" page in the sidebar.
+"""The "UK Smart meter" page in the sidebar.
 
 Home Assistant has no supported way for an integration to create a
 dashboard, but it does let one add its own page to the sidebar (HACS did this
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from . import GlowConfigEntry
 
 PANEL_URL_PATH = "smart-meter"
-PANEL_TITLE = "Smart meter"
+PANEL_TITLE = "UK Smart meter"
 PANEL_ICON = "mdi:meter-electric"
 WEBCOMPONENT = "uk-smart-meter-panel"
 STATIC_URL = f"/{DOMAIN}/panel.js"

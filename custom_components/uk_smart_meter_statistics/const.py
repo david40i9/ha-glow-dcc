@@ -60,7 +60,7 @@ DEFAULT_RECHECK_DAYS: Final = 30
 # Set in a new entry's data when the user asked to add the statistics to the Energy dashboard.
 DATA_ADD_ENERGY: Final = "add_to_energy"
 
-# Options key: show the "Smart meter" page in the sidebar (on unless turned off).
+# Options key: show the "UK Smart meter" page in the sidebar (on unless turned off).
 OPT_SHOW_PANEL: Final = "show_panel"
 
 # Ask Glowmarkt to fetch new readings on each half hour, then poll a few

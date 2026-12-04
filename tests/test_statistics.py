@@ -920,6 +920,51 @@ async def test_an_empty_cost_does_not_repeat_the_full_back_fill(
     assert min(asked) >= datetime(2026, 10, 26, tzinfo=UTC)  # about a week, not since 1 October
 
 
+async def test_a_cost_with_nothing_to_price_is_not_back_filled_after_a_restart(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    no_pause: None,
+) -> None:
+    """A meter that went quiet before its tariff began: its cost stays empty for good.
+
+    Without the fix, every restart forgot that and fetched the whole history again.
+    """
+    await hass.config.async_set_time_zone("Europe/London")
+    freezer.move_to(datetime(2026, 11, 4, 10, 10, tzinfo=UTC))
+    first = datetime(2026, 10, 1, tzinfo=UTC)
+    _mock_glow(
+        aioclient_mock, _half_hours(DAY, [1.0] * 48), _half_hours(DAY, [7.5] * 48), first=first
+    )
+    later = {
+        "tariffs": {
+            "electricity_import": [
+                {**TARIFF["tariffs"]["electricity_import"][0], "start": "2026-11-20"}
+            ]
+        },
+        "cost_source": {"electricity_import": "tariff"},
+    }
+    entry = await _setup(hass, later)
+    await async_wait_recording_done(hass)
+    assert await _stats(hass, COST_SID) == []
+
+    aioclient_mock.clear_requests()
+    _mock_glow(
+        aioclient_mock, _half_hours(DAY, [1.0] * 48), _half_hours(DAY, [7.5] * 48), first=first
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)  # like a restart
+    await hass.async_block_till_done(wait_background_tasks=True)
+    asked = [
+        datetime.fromisoformat(call[1].query["from"]).replace(tzinfo=UTC)
+        for call in aioclient_mock.mock_calls
+        if "/readings" in str(call[1])
+    ]
+    assert asked
+    assert min(asked) >= datetime(2026, 10, 26, tzinfo=UTC)  # about a week, not since 1 October
+    activity = [e["message"] for e in entry.runtime_data.importer.activity.newest_first()]
+    assert not any(m.startswith("Fetching all history") for m in activity[:3])
+
+
 async def test_a_deleted_statistic_is_back_filled_again(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
