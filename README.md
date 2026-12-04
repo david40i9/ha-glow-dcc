@@ -1,5 +1,29 @@
 # UK Smart Meter Statistics for Home Assistant
 
+**Your smart meter's electricity and gas, hour by hour, with the cost: in
+Home Assistant's Energy dashboard and on a page of its own.**
+
+![The UK Smart meter page on a computer and a phone: electricity import per day split into off-peak and peak, cost per day and the newest hourly readings, beside the Overview with yesterday's cost and a card per meter](docs/images/hero.png)
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/images/history.png"><img src="docs/images/thumb-history.png" alt="History tab: use per day by rate, cost per day and the newest hourly readings, for each meter"></a><br>
+      <sub><b>History</b>: off-peak and peak, cost, the newest hourly readings</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/images/overview.png"><img src="docs/images/thumb-overview.png" alt="Overview tab: yesterday's cost, a card per meter, and the link to Bright with its activity log"></a><br>
+      <sub><b>Overview</b>: yesterday at a glance, and the link to Bright</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/images/phones.png"><img src="docs/images/thumb-phones.png" alt="The page on a phone, in Home Assistant's light and dark themes"></a><br>
+      <sub><b>On your phone</b>, light or dark</sub>
+    </td>
+  </tr>
+</table>
+
+<sub>Screenshots use sample data. Click any picture for full size.</sub>
+
 Half-hourly electricity and gas usage and cost from your smart meter, via the
 Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
@@ -12,11 +36,6 @@ even when Glowmarkt receives the data hours late.
 > first, and
 > [report anything odd](https://github.com/david40i9/ha-glow-dcc/issues).
 > Never post passwords, meter numbers (MPAN/MPRN), serials or your address.
-
-![The UK Smart meter page in Home Assistant: electricity import per day split into off-peak and peak, cost per day, the newest 48 hours of hourly readings, and export per day](docs/images/history.png)
-
-*The **UK Smart meter** page this integration adds to your sidebar (sample
-data). More pictures [below](#the-uk-smart-meter-page).*
 
 **Works for smart meters in Great Britain** (England, Scotland and Wales) that
 send their data over the DCC, the national smart meter network. **Northern
