@@ -95,7 +95,7 @@ check your data.
 
 Yes, there are already several Home Assistant integrations for Glow and
 Bright, and some of them paved the way for this one (see [Credits](#credits)).
-This one was built because the same problems kept coming up with them:
+This one was built because the same problems kept coming up with many of them:
 
 | The problem | What this integration does instead |
 |---|---|
@@ -145,7 +145,8 @@ integration is the better tool, and it can run alongside this one too.
   the one you don't need.
 - **Can't fill gaps Glowmarkt never receives**, and only re-reads the last 7
   days every poll. History Glowmarkt fills in later than that is picked up by
-  the daily re-check of older gaps, within the period you choose.
+  the daily re-check of older gaps, within the period you choose (see
+  [How far back it looks](#how-far-back-it-looks)).
 - **Read-only.** Apart from asking Glowmarkt to fetch new data from the DCC
   each half hour, it never changes your tariff, account or Bright settings.
 - **No prepayment balance or top-ups.**
@@ -268,6 +269,31 @@ Glowmarkt has it, which is usually 2 to 8 hours after the energy was used, so
 Each hour is written when both of its half hours have arrived, at the hour the
 energy was used. The last 7 days are re-read on every poll, so data that turns
 up late is slotted in and the running totals after it are corrected.
+
+### How far back it looks
+
+Smart meter readings can turn up late, sometimes weeks late. This is when the
+integration goes back for them:
+
+| When | How far back | How often |
+|---|---|---|
+| Every check | The last 7 days, from midnight (so up to 8 days) | Every half hour |
+| **Re-check older gaps** (Configure) | 30, 90 or 365 days, or Off | Once a day per meter, and straight after a restart |
+| **Re-check older gaps** action (Developer tools → Actions) | The period chosen under Configure | Straight away |
+| First install, or after a statistic is deleted | Everything Glowmarkt holds, back to its first reading | Once |
+| You change your tariff for days already gone | Back to the first day the change affects | Once |
+
+**A meter that has gone quiet** (no new data for over a week) isn't re-read
+every time. Each check just asks Glowmarkt for that meter's newest reading,
+and nothing more is fetched while there's nothing new. When it starts sending
+again, everything from its last stored reading is filled in, however long ago
+that was.
+
+**The limit:** a gap older than your re-check period isn't looked at. If
+Glowmarkt fills in readings from two months ago and your period is 30 days,
+set it to 90 days or a year, then run the action to do it straight away. You
+can set it back afterwards: a longer period means more requests to Glowmarkt
+every day, so 30 days is the default for new installs.
 
 On each half hour (at a random moment in the first two minutes, as Glowmarkt
 asks) the integration also sends Glowmarkt a "catch up" request for each
