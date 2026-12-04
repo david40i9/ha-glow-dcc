@@ -95,7 +95,7 @@ check your data.
 
 Yes, there are already several Home Assistant integrations for Glow and
 Bright, and some of them paved the way for this one (see [Credits](#credits)).
-This one was built because the same problems kept coming up with them:
+This one was built because the same problems kept coming up with many of them:
 
 | The problem | What this integration does instead |
 |---|---|
