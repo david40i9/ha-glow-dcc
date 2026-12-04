@@ -62,3 +62,8 @@ DATA_ADD_ENERGY: Final = "add_to_energy"
 
 # Options key: show the "Smart meter" page in the sidebar (on unless turned off).
 OPT_SHOW_PANEL: Final = "show_panel"
+
+# Ask Glowmarkt to fetch new readings on each half hour, then poll a few
+# minutes later, when they are most likely to have arrived.
+CATCHUP_MINUTES: Final = (0, 30)
+POLL_MINUTES: Final = (7, 37)

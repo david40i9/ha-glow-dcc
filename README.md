@@ -308,20 +308,26 @@ touches the past. If Home Assistant restarts part-way through a re-price it carr
 ## The Smart meter page
 
 A **Smart meter** item appears in the sidebar once the integration is set up.
-For each property it shows, per meter:
+It has three tabs:
 
-- tiles for today and yesterday (usage and cost), the unit rate, the standing
-  charge, the last half hour, the estimated meter reading (electricity) and
-  the "no new data" warning;
-- bar charts of hourly use over the last 2 days, and daily use and cost over
-  the last 30 days, from the same statistics as the Energy dashboard.
+- **Overview:** yesterday's energy cost as the headline, then for each meter
+  what it used (or exported) yesterday compared with the week before, whether
+  that day is complete yet, today so far, and the rate now in pence. A meter
+  that has gone quiet shows one clear note instead of empty numbers.
+- **History:** daily use (split into off-peak and peak if you entered a
+  two-rate tariff), daily cost, and the newest 48 hours of hourly readings,
+  for the last 7, 30 or 90 days. Hover or tab onto a bar for its value, or
+  switch any chart to a table.
+- **Bright connection:** whether the link to Bright (Glowmarkt) is working,
+  when it last checked and checks next, how long your meter consents last,
+  how fresh each meter's data is, and an activity log in plain English
+  (repeats are counted, not repeated). The log is kept across restarts.
 
-It uses only Home Assistant's built-in cards, so there's nothing else to
-install. It's a fixed page, like the Energy dashboard: to change the layout,
-make your own dashboard from the same sensors and statistics. To hide it, go
-to **Configure → Sidebar page**. Everyone who uses this Home Assistant sees
-it. If it says it couldn't be loaded, refresh the browser (on the phone app,
-pull down to refresh) after an update.
+It draws its own charts from the same statistics as the Energy dashboard, so
+there's nothing else to install. To hide it, go to **Configure → Sidebar
+page**. Everyone who uses this Home Assistant sees it. If it says it couldn't
+be loaded after an update, refresh the browser (on the phone app, pull down
+to refresh).
 
 ## Sensors
 

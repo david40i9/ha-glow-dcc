@@ -5,11 +5,12 @@ dashboard, but it does let one add its own page to the sidebar (HACS did this
 for years). So this integration serves a small JavaScript page
 (``frontend/panel.js``) and registers it as a sidebar panel.
 
-The page draws Home Assistant's own built-in cards: tiles for today,
-yesterday, the rates and the meter reading, and statistic graphs for the
-hourly and daily history. Which cards, and for which entities, is worked out
-here in Python (``panel_layout``) and sent to the page over a websocket
-command, so the JavaScript only draws what it is given.
+The page has three tabs: an overview of each meter, its history, and the
+state of the link to Bright (Glowmarkt) with a log of what happened. It draws
+its own charts in plain SVG from the long-term statistics, so it needs no
+chart library and no cards installed. What it shows, for which entities and
+statistics, is worked out here and sent over two websocket commands:
+``panel`` (the meters) and ``status`` (the Bright link and the log).
 
 There is one page for the whole integration, showing every loaded account.
 It is in the sidebar while at least one account has "Show the Smart meter
@@ -19,6 +20,7 @@ page" on (the default) under Configure.
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -29,11 +31,13 @@ from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.components.websocket_api.decorators import websocket_command
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, OPT_SHOW_PANEL, device_name
+from .const import DOMAIN, OPT_SHOW_PANEL, POLL_MINUTES
 from .meter_reading import READING_METERS
 from .sensor import has_cost, meters
-from .statistics import Pairing, statistic_id
+from .statistics import statistic_id
+from .tariff import periods_from_options
 
 if TYPE_CHECKING:
     from . import GlowConfigEntry
@@ -45,32 +49,28 @@ WEBCOMPONENT = "uk-smart-meter-panel"
 STATIC_URL = f"/{DOMAIN}/panel.js"
 PANEL_JS = Path(__file__).parent / "frontend" / "panel.js"
 WS_TYPE = f"{DOMAIN}/panel"
+WS_STATUS = f"{DOMAIN}/status"
 # Set in hass.data once the JavaScript file is being served. A static path
 # can't be removed again, so it is registered once per Home Assistant run.
 _STATIC_SERVED = f"{DOMAIN}_panel_static"
 
-METER_ICONS = {
-    "electricity_import": "mdi:transmission-tower-import",
-    "electricity_export": "mdi:transmission-tower-export",
-    "gas": "mdi:fire",
-}
 METER_TITLES = {
     "electricity_import": "Electricity import",
     "electricity_export": "Electricity export",
     "gas": "Gas",
 }
-# Tile names, in the order they are shown. Keys are the sensor keys.
-TILES = {
-    "usage_today": "Today",
-    "usage_yesterday": "Yesterday",
-    "cost_today": "Cost today",
-    "cost_yesterday": "Cost yesterday",
-    "unit_rate": "Unit rate",
-    "standing_charge": "Standing charge",
-    "last_half_hour": "Last half hour",
-    "meter_reading": "Meter reading (estimated)",
-    "latest_data": "Latest data",
-}
+# The sensors the page reads, by sensor key (binary sensor: "stale_data").
+ENTITY_KINDS = (
+    "usage_today",
+    "usage_yesterday",
+    "cost_today",
+    "cost_yesterday",
+    "unit_rate",
+    "standing_charge",
+    "last_half_hour",
+    "meter_reading",
+    "latest_data",
+)
 
 
 def shows_panel(entry: GlowConfigEntry) -> bool:
@@ -81,91 +81,145 @@ def shows_panel(entry: GlowConfigEntry) -> bool:
 # ------------------------------------------------------------------- layout
 
 
-def _meter_card(
-    registry: er.EntityRegistry,
-    ve_id: str,
-    pairing: Pairing,
-    usage_id: str,
-    cost_id: str | None,
-) -> dict[str, Any] | None:
-    """One meter's cards, stacked: a heading, the tiles and the graphs."""
-
-    def entity_id(domain: str, kind: str) -> str | None:
-        found = registry.async_get_entity_id(domain, DOMAIN, f"{ve_id}_{pairing.usage.key}_{kind}")
-        if found is None:
-            return None
-        reg_entry = registry.async_get(found)
-        return None if reg_entry is None or reg_entry.disabled else found
-
-    tiles = []
-    for kind, name in TILES.items():
-        if kind == "meter_reading" and pairing.usage.key not in READING_METERS:
+def _entity_ids(registry: er.EntityRegistry, ve_id: str, key: str) -> dict[str, str]:
+    """The meter's enabled entities, by kind."""
+    found: dict[str, str] = {}
+    wanted = [("sensor", kind) for kind in ENTITY_KINDS] + [("binary_sensor", "stale_data")]
+    for domain, kind in wanted:
+        if kind == "meter_reading" and key not in READING_METERS:
             continue
-        if (found := entity_id("sensor", kind)) is not None:
-            tiles.append({"type": "tile", "entity": found, "name": name})
-    stale = entity_id("binary_sensor", "stale_data")
-    if stale is not None:
-        tiles.append({"type": "tile", "entity": stale, "name": "No new data"})
-    if not tiles:  # nothing of this meter's is enabled
-        return None
+        entity_id = registry.async_get_entity_id(domain, DOMAIN, f"{ve_id}_{key}_{kind}")
+        reg_entry = registry.async_get(entity_id) if entity_id else None
+        if entity_id is not None and reg_entry is not None and not reg_entry.disabled:
+            found[kind] = entity_id
+    return found
 
-    usage_sid = statistic_id(pairing.usage, usage_id)
-    cards: list[dict[str, Any]] = [
+
+def _offpeak(entry: GlowConfigEntry, key: str) -> list[dict[str, str]]:
+    """Your tariff's off-peak windows, per period, for colouring the charts."""
+    return [
         {
-            "type": "heading",
-            "heading": METER_TITLES[pairing.usage.key],
-            "icon": METER_ICONS[pairing.usage.key],
-        },
-        {"type": "grid", "columns": 2, "square": False, "cards": tiles},
-        _graph("Hourly use, last 2 days", usage_sid, "hour", 2),
-        _graph("Daily use, last 30 days", usage_sid, "day", 30),
+            "start": period.start.isoformat(),
+            "from": period.offpeak_start.strftime("%H:%M"),
+            "to": period.offpeak_end.strftime("%H:%M"),
+        }
+        for period in periods_from_options(entry.options, key)
+        if period.has_offpeak and period.offpeak_start and period.offpeak_end
     ]
-    if cost_id is not None and pairing.cost is not None:
-        cost_sid = statistic_id(pairing.cost, cost_id)
-        cards.append(_graph("Daily cost, last 30 days", cost_sid, "day", 30))
-    return {"type": "vertical-stack", "cards": cards}
-
-
-def _graph(title: str, sid: str, period: str, days: int) -> dict[str, Any]:
-    """A bar chart of how much a statistic went up in each hour or day."""
-    return {
-        "type": "statistics-graph",
-        "title": title,
-        "entities": [sid],
-        "period": period,
-        "days_to_show": days,
-        "chart_type": "bar",
-        "stat_types": ["change"],
-        "hide_legend": True,
-    }
 
 
 def panel_layout(hass: HomeAssistant) -> dict[str, Any]:
-    """What the page shows: per property, one stack of cards per meter."""
+    """What the page shows: each property's meters, their entities and statistics."""
     registry = er.async_get(hass)
     properties: list[dict[str, Any]] = []
     entries: list[GlowConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
     for entry in entries:
-        by_property: dict[str, tuple[str, list[dict[str, Any]]]] = {}
+        by_property: dict[str, dict[str, Any]] = {}
         for entity, pairing, usage in meters(entry.runtime_data.virtual_entities):
+            key = pairing.usage.key
+            found = _entity_ids(registry, entity.ve_id, key)
+            if not found:  # nothing of this meter's is enabled
+                continue
             resources = {r.classifier: r for r in entity.resources}
-            cost_id = None
-            if has_cost(entry, pairing, resources):
+            cost_sid = None
+            if pairing.cost is not None and has_cost(entry, pairing, resources):
                 cost = resources.get(pairing.cost_classifier or "")
-                cost_id = (cost or usage).resource_id
-            card = _meter_card(registry, entity.ve_id, pairing, usage.resource_id, cost_id)
-            if card is not None:
-                title = device_name(entity.name)
-                by_property.setdefault(entity.ve_id, (title, []))[1].append(card)
-        properties.extend({"title": title, "cards": cards} for title, cards in by_property.values())
+                cost_sid = statistic_id(pairing.cost, (cost or usage).resource_id)
+            prop = by_property.setdefault(
+                entity.ve_id, {"title": entity.name or "Smart meter", "meters": []}
+            )
+            prop["meters"].append(
+                {
+                    "key": key,
+                    "title": METER_TITLES[key],
+                    "entities": found,
+                    "usage_statistic": statistic_id(pairing.usage, usage.resource_id),
+                    "cost_statistic": cost_sid,
+                    "offpeak": _offpeak(entry, key),
+                }
+            )
+        properties.extend(by_property.values())
     return {"properties": properties}
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def next_poll(now: datetime) -> datetime:
+    """The next time an import pass starts (polls run at fixed minutes past)."""
+    base = now.replace(second=0, microsecond=0)
+    for step in range(1, 61):
+        candidate = base + timedelta(minutes=step)
+        if candidate.minute in POLL_MINUTES:
+            return candidate
+    return base + timedelta(hours=1)  # not reached: POLL_MINUTES is never empty
+
+
+def panel_status(hass: HomeAssistant) -> dict[str, Any]:
+    """The link to Bright for each account, its meters' freshness, and the log."""
+    now = dt_util.utcnow()
+    accounts = []
+    entries: list[GlowConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
+    for entry in entries:
+        data = entry.runtime_data
+        importer = data.importer
+        names = {e.ve_id: e.name or "Smart meter" for e in data.virtual_entities}
+        meter_rows = []
+        for entity, pairing, usage in meters(data.virtual_entities):
+            summary = importer.summaries.get((entity.ve_id, pairing.usage.key))
+            missing = summary.missing_half_hours if summary else []
+            meter_rows.append(
+                {
+                    "property": names[entity.ve_id],
+                    "title": METER_TITLES[pairing.usage.key],
+                    "latest": _iso(summary.latest) if summary else None,
+                    "stale": summary.is_stale(now) if summary else None,
+                    "missing_half_hours": len(missing),
+                    "first_missing": _iso(missing[0]) if missing else None,
+                    "refused": usage.resource_id in importer.refused,
+                }
+            )
+        error = importer.last_error
+        accounts.append(
+            {
+                "properties": sorted(set(names.values())),
+                "last_attempt": _iso(importer.last_attempt),
+                "last_success": _iso(importer.last_success),
+                "last_error": {"when": error[0].isoformat(), "message": error[1]}
+                if error
+                else None,
+                "next_poll": next_poll(now).isoformat(),
+                "token_expires": _iso(data.client.token_expires),
+                "consents": [
+                    {
+                        "kind": c.kind,
+                        "verified": c.verified,
+                        "valid_until": _iso(c.valid_until),
+                    }
+                    for c in importer.consents
+                    # Bright keeps old, unverified records that have run out: leave them out.
+                    if c.verified or (c.valid_until is not None and c.valid_until > now)
+                ],
+                "meters": meter_rows,
+                "activity": importer.activity.newest_first(),
+            }
+        )
+    return {"accounts": accounts}
 
 
 @websocket_command({vol.Required("type"): WS_TYPE})
 @callback
 def ws_panel_layout(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Send the page its layout."""
+    """Send the page its meters."""
     connection.send_result(msg["id"], panel_layout(hass))
+
+
+@websocket_command({vol.Required("type"): WS_STATUS})
+@callback
+def ws_panel_status(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the page the state of the link to Bright and the log."""
+    connection.send_result(msg["id"], panel_status(hass))
 
 
 # ------------------------------------------------------- sidebar register

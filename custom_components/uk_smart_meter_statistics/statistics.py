@@ -58,7 +58,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
+from .activity import ERROR, INFO, WARNING, ActivityLog
 from .api import (
+    Consent,
     GlowmarktAuthError,
     GlowmarktClient,
     GlowmarktConnectionError,
@@ -329,6 +331,7 @@ class StatisticsImporter:
         entities: list[VirtualEntity],
         meter_readings: MeterReadingStore,
         reprice: RepriceStore,
+        activity: ActivityLog,
         *,
         chunk_pause: float = 1.0,
     ) -> None:
@@ -338,6 +341,8 @@ class StatisticsImporter:
         self.entities = entities
         self.meter_readings = meter_readings
         self.reprice = reprice
+        # Plain-English log of what happened, shown on the Smart meter page.
+        self.activity = activity
         # Set by the options form just before it saves; used once.
         self.reprice_mode: str | None = None
         self.chunk_pause = chunk_pause
@@ -347,6 +352,14 @@ class StatisticsImporter:
         # day, to avoid a login attempt every poll.
         self.refused: dict[str, datetime] = {}
         self.last_success: datetime | None = None
+        # For the page's Bright connection tab.
+        self.last_attempt: datetime | None = None
+        self.last_error: tuple[datetime, str] | None = None
+        self.consents: list[Consent] = []
+        # Hours written to the database in the current pass, and the meters
+        # that had gone quiet at the last check (to log only the changes).
+        self._pass_written = 0
+        self._quiet: set[tuple[str, str]] = set()
         # Latest daily cost comparison per (property ID, meter key), for diagnostics.
         self.cost_checks: dict[tuple[str, str], list[DayCheck]] = {}
         # Glowmarkt's standing charge history and current tariff per cost
@@ -441,17 +454,44 @@ class StatisticsImporter:
             _LOGGER.debug("Previous import still running; skipping this poll")
             return
         async with self._lock:
+            now = dt_util.utcnow()
+            self.last_attempt = now
+            self._pass_written = 0
             try:
                 await self._import_all()
             except GlowmarktAuthError:
                 _LOGGER.warning("Glowmarkt rejected the saved login; asking for a new password")
+                self.last_error = (now, "Bright rejected the saved email or password")
+                self.activity.add(
+                    ERROR,
+                    "Bright rejected the saved email or password. "
+                    "Home Assistant has asked you to sign in again.",
+                )
                 self.entry.async_start_reauth(self.hass)
             except GlowmarktError as err:
                 _LOGGER.warning("Glowmarkt import failed, will retry next poll: %s", err)
+                self.last_error = (now, str(err))
+                self.activity.add(
+                    WARNING, f"Couldn't get data from Glowmarkt ({err}). Trying again next poll."
+                )
             else:
-                self.last_success = dt_util.utcnow()
+                self.last_success = now
+                self._log_pass()
             finally:
                 async_dispatcher_send(self.hass, signal_updated(self.entry.entry_id))
+
+    def _log_pass(self) -> None:
+        """One line for a successful pass: new data, or nothing new since when."""
+        latest = [s.latest for s in self.summaries.values() if s.latest is not None]
+        if not latest:
+            self.activity.add(INFO, "Checked Glowmarkt: no readings yet.")
+            return
+        newest = dt_util.as_local(max(latest))
+        when = f"{newest:%H:%M} on {newest.day} {newest:%b}"
+        if self._pass_written:
+            self.activity.add(INFO, f"New readings saved, up to {when}.")
+        else:
+            self.activity.add(INFO, f"Checked Glowmarkt: nothing new. Newest reading is {when}.")
 
     async def async_recheck_now(self) -> None:
         """Re-check older gaps on the next pass, whatever the daily schedule says."""
@@ -516,6 +556,13 @@ class StatisticsImporter:
                         entity.name or "a property",
                         pairing.usage.label,
                     )
+                    if refused_at is None:
+                        self.activity.add(
+                            WARNING,
+                            f"Glowmarkt refuses {pairing.usage.label} data for "
+                            f"{entity.name or 'a property'}; its data consent has probably "
+                            "expired. Trying again once a day.",
+                        )
                     self.refused[usage.resource_id] = now
                     self.summaries.pop((entity.ve_id, pairing.usage.key), None)
                 except (GlowmarktConnectionError, GlowmarktRequestError) as err:
@@ -524,6 +571,9 @@ class StatisticsImporter:
                 else:
                     if self.refused.pop(usage.resource_id, None) is not None:
                         _LOGGER.info("Glowmarkt is sharing %s data again", pairing.usage.label)
+                        self.activity.add(
+                            INFO, f"Glowmarkt is sharing {pairing.usage.label} data again."
+                        )
                     self._check_stale(entity, pairing)
             self._check_refused(entity)
         await self._check_consents()
@@ -573,6 +623,11 @@ class StatisticsImporter:
         self._backfilled.update(sids)
         if recheck_from is not None:
             self._rechecked[usage.resource_id] = end
+            self.activity.add(
+                INFO,
+                f"Re-checked {pairing.usage.label} back to {recheck_from.day} {recheck_from:%b} "
+                "for readings that arrived late.",
+            )
         usage_hours = complete_hours(readings)
         base = await self._write(pairing.usage, usage, entity, usage_hours, start)
         summary.latest = newest_reading_end(readings) or summary.latest
@@ -731,10 +786,23 @@ class StatisticsImporter:
         """Raise or clear the "no new data" warning for one meter."""
         summary = self.summaries.get((entity.ve_id, pairing.usage.key))
         issue_id = f"stale_{self.entry.entry_id}_{entity.ve_id}_{pairing.usage.key}"
+        key = (entity.ve_id, pairing.usage.key)
         if summary is None or summary.latest is None or not summary.is_stale(dt_util.utcnow()):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            if key in self._quiet:
+                self._quiet.discard(key)
+                self.activity.add(
+                    INFO, f"{pairing.usage.label.capitalize()} data is arriving again."
+                )
             return
         latest = dt_util.as_local(summary.latest)
+        if key not in self._quiet:
+            self._quiet.add(key)
+            self.activity.add(
+                WARNING,
+                f"No new {pairing.usage.label} data since "
+                f"{latest:%H:%M} on {latest.day} {latest:%b %Y}.",
+            )
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -776,6 +844,7 @@ class StatisticsImporter:
             _LOGGER.debug("Could not read Glowmarkt's consent status: %s", err)
             return
         self._consents_checked = now
+        self.consents = consents
         issue_id = f"consent_expiring_{self.entry.entry_id}"
         ending = sorted(
             consent.valid_until
@@ -788,6 +857,11 @@ class StatisticsImporter:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return
         first = dt_util.as_local(ending[0])
+        self.activity.add(
+            WARNING,
+            f"Glowmarkt's permission to read {len(ending)} meter(s) ends on "
+            f"{first.day} {first:%b %Y}. Renew it in the Bright app.",
+        )
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -858,6 +932,11 @@ class StatisticsImporter:
                 usage.name or usage.classifier,
                 first.date(),
             )
+            self.activity.add(
+                INFO,
+                f"Fetching all history for {usage.name or usage.classifier} "
+                f"from {first.day} {first:%b %Y}.",
+            )
             return floor_hour(first)
         reread_from = floor_hour(end - REREAD)
         stored = [last for last in last_starts if last is not None]
@@ -897,6 +976,7 @@ class StatisticsImporter:
             return base
         self._written[sid] = (start, base, hours)
         rows = build_rows(hours, base)
+        self._pass_written += len(rows)
         async_add_external_statistics(
             self.hass, metadata(series, resource.resource_id, entity.name), rows
         )

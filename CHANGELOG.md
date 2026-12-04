@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- The **Smart meter** page has been redesigned with three tabs. **Overview**
+  leads with yesterday's cost, then each meter's day compared with the week
+  before, today so far and the rate in pence; a meter that has gone quiet
+  says so in one line. **History** has daily use split by off-peak and peak,
+  daily cost and the newest 48 hours of hourly readings, for 7, 30 or 90 days,
+  with hover values and a table view. **Bright connection** shows whether the
+  link to Glowmarkt is working, when it checks next, consent dates, how fresh
+  each meter's data is, and a plain-English activity log kept across restarts.
+- The charts are drawn by the page itself: no chart cards to install.
+
 ## 0.3.0
 
 - New **Smart meter** page in the sidebar. For each property and meter it shows
