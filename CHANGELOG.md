@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Setup now asks whether to add the **UK Smart meter** page to the sidebar
+  (ticked by default), on the same last step as the Energy dashboard
+  question. You can still change it later under **Configure → Sidebar page**.
+
 ## 0.4.1
 
 The first public release.
