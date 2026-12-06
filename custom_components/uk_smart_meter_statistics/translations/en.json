@@ -16,11 +16,16 @@
           "password": "Password"
         }
       },
-      "energy": {
-        "title": "Energy dashboard",
-        "description": "Add your electricity (and gas) statistics to the Energy dashboard for you? This only happens if the dashboard has no grid or gas source yet, so it never changes an existing set-up. You can also do it later under Configure.",
+      "choices": {
+        "title": "Finish setting up",
+        "description": "Two choices. You can change either later under Configure.",
         "data": {
-          "add_to_energy": "Add to the Energy dashboard"
+          "add_to_energy": "Add to the Energy dashboard",
+          "show_panel": "Add the UK Smart meter page to the sidebar"
+        },
+        "data_description": {
+          "add_to_energy": "Adds your electricity (and gas) statistics to the Energy dashboard for you. This only happens if the dashboard has no grid or gas source yet, so it never changes an existing set-up.",
+          "show_panel": "A page with an overview of each meter, charts of its history, and the state of the link to Bright with an activity log. Everyone who uses this Home Assistant sees it."
         }
       }
     },

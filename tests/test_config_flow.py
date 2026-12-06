@@ -45,7 +45,7 @@ async def test_user_flow_creates_entry(
     flow_id = await _start(hass)
     result = await hass.config_entries.flow.async_configure(flow_id, USER_INPUT)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "energy"
+    assert result["step_id"] == "choices"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"add_to_energy": False}
     )
@@ -58,8 +58,23 @@ async def test_user_flow_creates_entry(
         "show_welcome": True,
         "add_to_energy": False,
     }
-    assert result["options"] == {"recheck_days": 30}  # new installs check older gaps
+    # New installs check older gaps, and get the sidebar page unless they say no.
+    assert result["options"] == {"recheck_days": 30, "show_panel": True}
     assert result["result"].unique_id == ACCOUNT_ID
+
+
+async def test_user_flow_can_leave_out_the_sidebar_page(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_account(aioclient_mock)
+    flow_id = await _start(hass)
+    result = await hass.config_entries.flow.async_configure(flow_id, USER_INPUT)
+    assert result["step_id"] == "choices"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"add_to_energy": False, "show_panel": False}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"]["show_panel"] is False
 
 
 async def test_bad_password_shows_error_and_can_retry(
@@ -74,7 +89,7 @@ async def test_bad_password_shows_error_and_can_retry(
     aioclient_mock.clear_requests()
     mock_account(aioclient_mock)
     result = await hass.config_entries.flow.async_configure(flow_id, USER_INPUT)
-    assert result["step_id"] == "energy"
+    assert result["step_id"] == "choices"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"add_to_energy": False}
     )
