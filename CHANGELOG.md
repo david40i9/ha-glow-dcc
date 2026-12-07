@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Sidebar page: chart axis labels show enough decimal places for small
+  values. An export chart with 0.005 kWh steps read 0, 0.01, 0.01, 0.02;
+  it now reads 0.000, 0.005, 0.010, 0.015.
+
 ## 0.4.1
 
 The first public release.
