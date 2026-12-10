@@ -146,7 +146,7 @@
     },
     "stale_data": {
       "title": "No new {meter} data for {property}",
-      "description": "The newest {meter} reading Glowmarkt holds for {property} is from {latest}. Smart meter data is often a few hours late, but more than a day usually means the meter or its communications hub has stopped sending data.\n\nCheck the Bright app. If it is missing there too, contact your energy supplier. This warning clears itself when data arrives again."
+      "description": "The newest {meter} reading Glowmarkt holds for {property} is from {latest}. Glowmarkt is often hours behind, and when it is busy it can be several days behind, but the data arrives in the end and is filled in automatically.\n\nAfter four days, check whether the readings are missing in the Bright app too, and whether your energy supplier still has them (for example in its app). If your supplier has them, ask Glowmarkt support; if not, ask your supplier, as the meter or its communications hub may have stopped sending data. This warning clears itself when data arrives again."
     },
     "data_refused": {
       "title": "Glowmarkt refuses data for {property}",
