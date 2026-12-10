@@ -589,7 +589,9 @@ now and then. Gas is left out because gas meters read in cubic metres.
 
 These appear in **Settings → Repairs** and clear themselves:
 
-- **No new data**: a meter's newest reading is more than a day old.
+- **No new data**: a meter's newest reading is more than four days old.
+  Glowmarkt is often hours behind and can be days behind when it is busy;
+  the "no new data" sensor turns on after a day.
 - **Glowmarkt refuses data**: usually expired permission or an old address.
 - **Access ends soon**: Glowmarkt's permission to read a meter runs out in
   the next 30 days. Renew it in the Bright app.
