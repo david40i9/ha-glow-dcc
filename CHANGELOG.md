@@ -14,6 +14,8 @@
   the data in later. The "no new data" sensor still turns on after a day.
   The warning's text now says Glowmarkt delays are the usual cause, and how
   to tell those apart from a meter that has stopped sending.
+- README: "Before you start: get a Bright account" now comes before "Your first
+  10 minutes", so the steps read in the order you do them.
 
 ## 0.4.2
 
