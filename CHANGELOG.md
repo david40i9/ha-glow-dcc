@@ -2,9 +2,24 @@
 
 ## Unreleased
 
+- Now in the Marketplace and HACS default catalog: the README's install steps lead with searching for it, with the custom repository step as a fallback.
+- Setup now asks whether to add the **UK Smart meter** page to the sidebar
+  (ticked by default), on the same last step as the Energy dashboard
+  question. You can still change it later under **Configure → Sidebar page**.
 - Sidebar page: chart axis labels show enough decimal places for small
   values. An export chart with 0.005 kWh steps read 0, 0.01, 0.01, 0.02;
   it now reads 0.000, 0.005, 0.010, 0.015.
+
+## 0.4.2
+
+- The **UK Smart meter** sidebar page has moved to a new address,
+  `/uk-smart-meter` (it was `/smart-meter`). If you bookmarked the page,
+  update the bookmark. The sidebar link updates by itself.
+- Fixed: if you had made your own dashboard at `/smart-meter`, the
+  integration could take it out of the sidebar when it reloaded, for example
+  after you saved its options. It now only ever removes its own page. If
+  something else is already using its address, it leaves that alone and
+  doesn't add the page.
 
 ## 0.4.1
 

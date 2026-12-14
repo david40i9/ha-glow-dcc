@@ -109,6 +109,63 @@ async def test_page_stays_while_another_account_shows_it(
     assert not frontend.async_panel_exists(hass, PANEL_URL_PATH)
 
 
+def _users_dashboard(hass: HomeAssistant) -> None:
+    """A dashboard someone made, at the same address as the page."""
+    frontend.async_register_built_in_panel(
+        hass, "lovelace", sidebar_title="My dashboard", frontend_url_path=PANEL_URL_PATH
+    )
+
+
+async def test_page_address_is_specific() -> None:
+    # "smart-meter" was too easy to pick for a dashboard of your own.
+    assert PANEL_URL_PATH == "uk-smart-meter"
+
+
+async def test_a_dashboard_at_the_same_address_is_left_alone(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    _users_dashboard(hass)
+    entry = await _setup(hass, aioclient_mock)
+
+    # The page isn't added over it.
+    panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+    assert panel.sidebar_title == "My dashboard"
+
+    # Saving the options reloads the entry; the dashboard stays.
+    hass.config_entries.async_update_entry(entry, options={"show_panel": True, "x": 1})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.data[frontend.DATA_PANELS][PANEL_URL_PATH].sidebar_title == "My dashboard"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass.data[frontend.DATA_PANELS][PANEL_URL_PATH].sidebar_title == "My dashboard"
+
+
+async def test_a_dashboard_stays_when_the_page_is_turned_off(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    _users_dashboard(hass)
+    entry = await _setup(hass, aioclient_mock, options={"show_panel": False})
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert hass.data[frontend.DATA_PANELS][PANEL_URL_PATH].sidebar_title == "My dashboard"
+
+
+async def test_page_comes_back_after_a_reload(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    entry = await _setup(hass, aioclient_mock)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.data[frontend.DATA_PANELS][PANEL_URL_PATH].sidebar_title == "UK Smart meter"
+
+
 async def test_layout_lists_each_meter_with_its_entities_and_statistics(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:

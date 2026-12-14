@@ -58,6 +58,8 @@ Once your Bright app shows your usage:
    source yet, and never changes one you already have. You can also do it
    later under Configure, or by hand: see
    [Adding it to the Energy dashboard](#adding-it-to-the-energy-dashboard).
+   Setup also asks whether to add the **UK Smart meter** page to the sidebar
+   (default Yes); you can change this later under Configure.
 4. **Enter your tariff** (optional but recommended) under the integration's
    **Configure** button, so cost includes your standing charge.
 5. **Check Settings → Repairs** now and then. Data that stops arriving, or
@@ -195,10 +197,10 @@ allow for Glow-compatible apps. Please:
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=david40i9&repository=ha-glow-dcc&category=integration)
 
 **With the Marketplace (Home Assistant 2026.11 or later) or HACS
-(recommended):** use the button above, or add
-`https://github.com/david40i9/ha-glow-dcc` as a **custom repository** of type
-*Integration*. Then install **UK Smart Meter Statistics** and restart Home
-Assistant.
+(recommended):** search for **UK Smart Meter Statistics**, or use the button
+above. Install it and restart Home Assistant. If your HACS doesn't list it yet,
+add `https://github.com/david40i9/ha-glow-dcc` as a **custom repository** of
+type *Integration* first.
 
 **By hand:** download the newest release from the
 [Releases page](https://github.com/david40i9/ha-glow-dcc/releases) (Source code
@@ -427,7 +429,7 @@ touches the past. If Home Assistant restarts part-way through a re-price it carr
 ## The UK Smart meter page
 
 A **UK Smart meter** item appears in the sidebar once the integration is set
-up. Nothing to configure and nothing else to install: it draws its own charts
+up, unless you untick it during setup. Nothing to configure and nothing else to install: it draws its own charts
 from the same statistics as the Energy dashboard.
 
 Each meter keeps one colour and icon everywhere on the page, so they never
@@ -498,7 +500,8 @@ when something seems wrong:
 
 It follows your Home Assistant theme, light or dark, and fits a phone.
 
-To hide the page, go to **Configure → Sidebar page**. Everyone who uses this
+To hide the page (or add it, if you said no during setup), go to
+**Configure → Sidebar page**. Everyone who uses this
 Home Assistant sees it. If it says it couldn't be loaded after an update,
 refresh the browser (in the phone app, pull down to refresh).
 

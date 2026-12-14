@@ -142,7 +142,7 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(account_id)
                 self._abort_if_unique_id_configured()
                 self._login = {CONF_USERNAME: username, CONF_PASSWORD: user_input[CONF_PASSWORD]}
-                return await self.async_step_energy()
+                return await self.async_step_choices()
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
@@ -151,12 +151,19 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_energy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Second step: offer to add the statistics to the Energy dashboard."""
+    async def async_step_choices(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Second step: the Energy dashboard and the sidebar page."""
         if user_input is None:
             return self.async_show_form(
-                step_id="energy",
-                data_schema=vol.Schema({vol.Required(DATA_ADD_ENERGY, default=False): bool}),
+                step_id="choices",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required(DATA_ADD_ENERGY, default=False): BooleanSelector(),
+                        vol.Required(OPT_SHOW_PANEL, default=True): BooleanSelector(),
+                    }
+                ),
             )
         return self.async_create_entry(
             title=self._login[CONF_USERNAME],
@@ -165,7 +172,10 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
                 DATA_WELCOME: True,
                 DATA_ADD_ENERGY: bool(user_input[DATA_ADD_ENERGY]),
             },
-            options={OPT_RECHECK_DAYS: DEFAULT_RECHECK_DAYS},
+            options={
+                OPT_RECHECK_DAYS: DEFAULT_RECHECK_DAYS,
+                OPT_SHOW_PANEL: bool(user_input[OPT_SHOW_PANEL]),
+            },
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
