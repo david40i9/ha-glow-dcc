@@ -75,7 +75,7 @@ check your data.
 
 Once your Bright app shows your usage:
 
-1. **Install and restart** (see Installation below), then go to **Settings →
+1. **Install and restart** (see [Installing](#installing) below), then go to **Settings →
    Devices & services → Add integration → UK Smart Meter Statistics** and sign
    in with your Bright email and password.
 2. **Wait a few minutes.** History is fetched in the background, so a long
