@@ -195,10 +195,10 @@ allow for Glow-compatible apps. Please:
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=david40i9&repository=ha-glow-dcc&category=integration)
 
 **With the Marketplace (Home Assistant 2026.11 or later) or HACS
-(recommended):** use the button above, or add
-`https://github.com/david40i9/ha-glow-dcc` as a **custom repository** of type
-*Integration*. Then install **UK Smart Meter Statistics** and restart Home
-Assistant.
+(recommended):** search for **UK Smart Meter Statistics**, or use the button
+above. Install it and restart Home Assistant. If your HACS doesn't list it yet,
+add `https://github.com/david40i9/ha-glow-dcc` as a **custom repository** of
+type *Integration* first.
 
 **By hand:** download the newest release from the
 [Releases page](https://github.com/david40i9/ha-glow-dcc/releases) (Source code
