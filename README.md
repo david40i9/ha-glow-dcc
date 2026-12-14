@@ -29,16 +29,6 @@ Hildebrand Glowmarkt API (the service behind the **Bright** app), imported into
 Home Assistant's Energy dashboard at the time the energy was actually used,
 even when Glowmarkt receives the data hours late.
 
-> **Status: beta.** It runs daily on the author's own account, and
-> there is a full test suite, but that is one account, one property and one
-> tariff.
-> If you already use another Glow integration, install this one alongside it at
-> first, and
-> [report anything odd](https://github.com/david40i9/ha-glow-dcc/issues).
-> Feedback and challenges are welcome: see
-> [How it's tested, and your feedback](#how-its-tested-and-your-feedback).
-> Never post passwords, meter numbers (MPAN/MPRN), serials or your address.
-
 **Works for smart meters in Great Britain** (England, Scotland and Wales) that
 send their data over the DCC, the national smart meter network. **Northern
 Ireland isn't covered**, because its meters aren't on the DCC.
