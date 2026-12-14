@@ -4,6 +4,17 @@
 
 - Now in the Marketplace and HACS default catalog: the README's install steps lead with searching for it, with the custom repository step as a fallback.
 
+## 0.4.2
+
+- The **UK Smart meter** sidebar page has moved to a new address,
+  `/uk-smart-meter` (it was `/smart-meter`). If you bookmarked the page,
+  update the bookmark. The sidebar link updates by itself.
+- Fixed: if you had made your own dashboard at `/smart-meter`, the
+  integration could take it out of the sidebar when it reloaded, for example
+  after you saved its options. It now only ever removes its own page. If
+  something else is already using its address, it leaves that alone and
+  doesn't add the page.
+
 ## 0.4.1
 
 The first public release.
