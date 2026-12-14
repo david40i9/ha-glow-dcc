@@ -43,28 +43,6 @@ even when Glowmarkt receives the data hours late.
 send their data over the DCC, the national smart meter network. **Northern
 Ireland isn't covered**, because its meters aren't on the DCC.
 
-## Your first 10 minutes
-
-Once your Bright app shows your usage:
-
-1. **Install and restart** (see Installation below), then go to **Settings →
-   Devices & services → Add integration → UK Smart Meter Statistics** and sign
-   in with your Bright email and password.
-2. **Wait a few minutes.** History is fetched in the background, so a long
-   history takes longer. The newest day can look incomplete at first because
-   Glowmarkt gets meter data hours late.
-3. **Add it to the Energy dashboard.** Setup asks whether to do this for you
-   (default No). It only adds anything if your dashboard has no grid or gas
-   source yet, and never changes one you already have. You can also do it
-   later under Configure, or by hand: see
-   [Adding it to the Energy dashboard](#adding-it-to-the-energy-dashboard).
-   Setup also asks whether to add the **UK Smart meter** page to the sidebar
-   (default Yes); you can change this later under Configure.
-4. **Enter your tariff** (optional but recommended) under the integration's
-   **Configure** button, so cost includes your standing charge.
-5. **Check Settings → Repairs** now and then. Data that stops arriving, or
-   permission to read your meter running out, shows up there.
-
 ## Before you start: get a Bright account
 
 This integration reads your data from Bright (Hildebrand's free app), so you
@@ -92,6 +70,28 @@ sure, ask your energy supplier.
 **Browser note:** the Bright website has been reported not to work in
 **Firefox**. Use the phone app, or Chrome, Edge or Safari, to register and to
 check your data.
+
+## Your first 10 minutes
+
+Once your Bright app shows your usage:
+
+1. **Install and restart** (see Installation below), then go to **Settings →
+   Devices & services → Add integration → UK Smart Meter Statistics** and sign
+   in with your Bright email and password.
+2. **Wait a few minutes.** History is fetched in the background, so a long
+   history takes longer. The newest day can look incomplete at first because
+   Glowmarkt gets meter data hours late.
+3. **Add it to the Energy dashboard.** Setup asks whether to do this for you
+   (default No). It only adds anything if your dashboard has no grid or gas
+   source yet, and never changes one you already have. You can also do it
+   later under Configure, or by hand: see
+   [Adding it to the Energy dashboard](#adding-it-to-the-energy-dashboard).
+   Setup also asks whether to add the **UK Smart meter** page to the sidebar
+   (default Yes); you can change this later under Configure.
+4. **Enter your tariff** (optional but recommended) under the integration's
+   **Configure** button, so cost includes your standing charge.
+5. **Check Settings → Repairs** now and then. Data that stops arriving, or
+   permission to read your meter running out, shows up there.
 
 ## Why another Glow integration?
 
