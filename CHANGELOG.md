@@ -9,6 +9,11 @@
 - Sidebar page: chart axis labels show enough decimal places for small
   values. An export chart with 0.005 kWh steps read 0, 0.01, 0.01, 0.02;
   it now reads 0.000, 0.005, 0.010, 0.015.
+- The "No new data" Repairs warning now waits four days instead of one,
+  because Glowmarkt can run several days behind when it is busy and fills
+  the data in later. The "no new data" sensor still turns on after a day.
+  The warning's text now says Glowmarkt delays are the usual cause, and how
+  to tell those apart from a meter that has stopped sending.
 
 ## 0.4.2
 

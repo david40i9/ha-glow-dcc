@@ -127,6 +127,10 @@ CONSENT_REFRESH = timedelta(days=1)
 CONSENT_WARNING = timedelta(days=30)
 # Warn when a meter's newest reading is older than this.
 STALE_AFTER = timedelta(hours=24)
+# Glowmarkt can run days behind when it is busy (December 2026: "up to
+# several days late but not lost"), so the Repairs warning waits longer than
+# the "no new data" sensor before it bothers anyone.
+REPAIR_AFTER = timedelta(days=4)
 # Days of daily totals kept in memory for the sensors (today and yesterday).
 SUMMARY_DAYS = 2
 # Glowmarkt asks for catch-up requests up to this many seconds after the half hour.
@@ -228,11 +232,11 @@ class MeterSummary:
         """Half hours in the last 24 that haven't arrived, oldest first."""
         return [r.start for r in self.half_hours if r.value is None]
 
-    def is_stale(self, now: datetime) -> bool | None:
-        """True when the newest reading is more than a day old."""
+    def is_stale(self, now: datetime, after: timedelta = STALE_AFTER) -> bool | None:
+        """True when the newest reading is older than ``after`` (a day by default)."""
         if self.latest is None:
             return None
-        return now - self.latest > STALE_AFTER
+        return now - self.latest > after
 
 
 def daily_totals(hours: dict[datetime, float], tz: tzinfo, since: date) -> dict[date, float]:
@@ -794,7 +798,8 @@ class StatisticsImporter:
         summary = self.summaries.get((entity.ve_id, pairing.usage.key))
         issue_id = f"stale_{self.entry.entry_id}_{entity.ve_id}_{pairing.usage.key}"
         key = (entity.ve_id, pairing.usage.key)
-        if summary is None or summary.latest is None or not summary.is_stale(dt_util.utcnow()):
+        now = dt_util.utcnow()
+        if summary is None or summary.latest is None or not summary.is_stale(now):
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             if key in self._quiet:
                 self._quiet.discard(key)
@@ -810,6 +815,9 @@ class StatisticsImporter:
                 f"No new {pairing.usage.label} data since "
                 f"{latest:%H:%M} on {latest.day} {latest:%b %Y}.",
             )
+        if not summary.is_stale(now, REPAIR_AFTER):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
         ir.async_create_issue(
             self.hass,
             DOMAIN,

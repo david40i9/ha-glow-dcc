@@ -485,6 +485,39 @@ async def test_stale_meter_is_not_refetched_every_poll(
     assert today.state == "unknown"
 
 
+async def test_repair_waits_four_days_but_the_sensor_does_not(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    """Glowmarkt can be days late: the sensor flags it after a day, Repairs after four."""
+    freezer.move_to(datetime(2026, 11, 3, 13, 10, tzinfo=UTC))
+    first = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    _mock_glow(
+        aioclient_mock, _half_hours(first, [1] * 6), _half_hours(first, [10] * 6), first=first
+    )
+    entry = await _setup(hass)
+    last_ts = int(datetime(2026, 11, 3, 12, 30, tzinfo=UTC).timestamp())
+
+    # The setup mocks stay in place, so each poll re-reads the same six half hours.
+    aioclient_mock.get(f"{BASE}/resource/{ELEC}/last-time", json={"data": {"lastTs": last_ts}})
+    aioclient_mock.get(
+        f"{BASE}/user/verification/status", json=load_fixture("verification_status.json")
+    )
+    aioclient_mock.get(re.compile(r"/resource/[^/]+/catchup$"), json=load_fixture("catchup.json"))
+
+    async def poll_at(when: datetime) -> None:
+        freezer.move_to(when)
+        await entry.runtime_data.importer.async_update()
+        await hass.async_block_till_done()
+
+    no_new_id = "binary_sensor.smart_meter_dcc_sourced_electricity_import_no_new_data"
+    await poll_at(datetime(2026, 11, 5, 13, 10, tzinfo=UTC))  # two days quiet
+    assert hass.states.get(no_new_id).state == "on"
+    assert not any(i.startswith("stale_") for i in _issue_ids(hass))
+
+    await poll_at(datetime(2026, 11, 7, 13, 10, tzinfo=UTC))  # four days and a bit
+    assert any(i.startswith("stale_") for i in _issue_ids(hass))
+
+
 # ---------------------------------------------------------- tariff and cost
 
 TARIFF = {
