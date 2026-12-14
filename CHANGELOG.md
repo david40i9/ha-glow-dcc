@@ -6,6 +6,9 @@
 - Setup now asks whether to add the **UK Smart meter** page to the sidebar
   (ticked by default), on the same last step as the Energy dashboard
   question. You can still change it later under **Configure → Sidebar page**.
+- Sidebar page: chart axis labels show enough decimal places for small
+  values. An export chart with 0.005 kWh steps read 0, 0.01, 0.01, 0.02;
+  it now reads 0.000, 0.005, 0.010, 0.015.
 
 ## 0.4.2
 

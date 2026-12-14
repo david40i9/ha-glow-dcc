@@ -80,6 +80,17 @@ function niceStep(max, ticks = 4) {
   return unit;
 }
 
+function axisNumber(f, v, digits) {
+  return v.toLocaleString(f.lang, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+// Decimal places needed to tell the axis labels apart (0.005 steps need 3).
+function stepDigits(step) {
+  let d = 0;
+  while (d < 6 && Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) > 1e-6) d += 1;
+  return d;
+}
+
 class Fmt {
   constructor(hass) {
     this.tz = hass.config.time_zone;
@@ -193,13 +204,14 @@ function barChart(fmt, { title, subtitle, series, items, unit, format }) {
     const top = Math.max(step, Math.ceil(Math.max(...totals, 0) / step) * step);
     const band = w / items.length;
     const barW = Math.max(2, Math.min(24, band - 2));
+    const digits = stepDigits(step);
     const y = (v) => pad.t + h - (v / top) * h;
     const root = svg("svg", { width, height, role: "img", "aria-label": title });
     for (let v = 0; v <= top + 1e-9; v += step) {
       const yy = Math.round(y(v)) + 0.5;
       root.append(svg("line", { x1: pad.l, x2: width - pad.r, y1: yy, y2: yy, class: v === 0 ? "base" : "grid" }));
       const t = svg("text", { x: pad.l - 6, y: yy + 4, class: "tick", "text-anchor": "end" });
-      t.textContent = format(v, true);
+      t.textContent = format(v, digits);
       root.append(t);
     }
     const every = Math.ceil(items.length / Math.max(1, Math.floor(w / 56)));
@@ -568,7 +580,7 @@ class UkSmartMeterPanel extends HTMLElement {
       const series = split
         ? [{ name: "Off-peak", color: c.offpeak }, { name: "Peak", color: c.peak }]
         : [{ name: meter.title, color }];
-      const kwh = (v, axis) => (axis ? `${Math.round(v * 10) / 10}` : f.kwh(v, 2));
+      const kwh = (v, digits) => (digits !== undefined ? axisNumber(f, v, digits) : f.kwh(v, 2));
       const dayItems = [...byDay.values()].map((d) => ({
         label: `${f.weekday(d.date)} ${f.day(d.date)}`, tick: f.day(d.date),
         values: d.values, tip: split ? `${f.kwh(d.values[0])} off-peak · ${f.kwh(d.values[1])} peak` : f.kwh(d.values[0]),
@@ -584,7 +596,7 @@ class UkSmartMeterPanel extends HTMLElement {
         grid.append(barChart(f, {
           title: "Cost per day", subtitle: `Last ${this._range} days, including the standing charge, £`,
           series: [{ name: "Cost", color }], items: costItems,
-          format: (v, axis) => (axis ? `£${Math.round(v * 100) / 100}` : f.gbp(v)),
+          format: (v, digits) => (digits !== undefined ? `£${axisNumber(f, v, digits)}` : f.gbp(v)),
         }));
       }
       // Hourly: the newest 48 hours that have arrived, not the 48 hours up to now.
@@ -604,7 +616,7 @@ class UkSmartMeterPanel extends HTMLElement {
         grid.append(barChart(f, {
           title: "Per hour, newest readings",
           subtitle: `The 48 hours up to ${f.when(newest)}${split ? ", by rate" : ""}, kWh`, series, items: hourItems,
-          format: (v, axis) => (axis ? `${Math.round(v * 100) / 100}` : f.kwh(v, 2)),
+          format: (v, digits) => (digits !== undefined ? axisNumber(f, v, digits) : f.kwh(v, 2)),
         }));
       }
       section.append(grid);
