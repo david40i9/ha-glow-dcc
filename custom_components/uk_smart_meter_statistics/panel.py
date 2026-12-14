@@ -20,6 +20,7 @@ page" on (the default) under Configure.
 from __future__ import annotations
 
 import hashlib
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -42,7 +43,10 @@ from .tariff import periods_from_options
 if TYPE_CHECKING:
     from . import GlowConfigEntry
 
-PANEL_URL_PATH = "smart-meter"
+_LOGGER = logging.getLogger(__name__)
+
+# Specific enough not to clash with a dashboard someone made themselves.
+PANEL_URL_PATH = "uk-smart-meter"
 PANEL_TITLE = "UK Smart meter"
 PANEL_ICON = "mdi:meter-electric"
 WEBCOMPONENT = "uk-smart-meter-panel"
@@ -53,6 +57,10 @@ WS_STATUS = f"{DOMAIN}/status"
 # Set in hass.data once the JavaScript file is being served. A static path
 # can't be removed again, so it is registered once per Home Assistant run.
 _STATIC_SERVED = f"{DOMAIN}_panel_static"
+# Set in hass.data while this integration's page is in the sidebar. Only a page
+# it added itself is ever removed, never a dashboard someone else put at the
+# same address.
+_PANEL_ADDED = f"{DOMAIN}_panel_added"
 
 METER_TITLES = {
     "electricity_import": "Electricity import",
@@ -226,8 +234,19 @@ def ws_panel_status(hass: HomeAssistant, connection: ActiveConnection, msg: dict
 
 
 async def async_show_panel(hass: HomeAssistant) -> None:
-    """Serve the page and put it in the sidebar, if it isn't there already."""
+    """Serve the page and put it in the sidebar, if it isn't there already.
+
+    If something else is already at the page's address (a dashboard someone
+    made, say), that is left alone and the page isn't added.
+    """
+    if hass.data.get(_PANEL_ADDED):
+        return
     if frontend.async_panel_exists(hass, PANEL_URL_PATH):
+        _LOGGER.warning(
+            "The %s page isn't in the sidebar: something else already uses the address /%s",
+            PANEL_TITLE,
+            PANEL_URL_PATH,
+        )
         return
     if not hass.data.get(_STATIC_SERVED) and hass.http is not None:
         await hass.http.async_register_static_paths(
@@ -246,6 +265,7 @@ async def async_show_panel(hass: HomeAssistant) -> None:
         module_url=f"{STATIC_URL}?v={digest}",
         require_admin=False,
     )
+    hass.data[_PANEL_ADDED] = True
 
 
 def _file_hash() -> str:
@@ -254,8 +274,14 @@ def _file_hash() -> str:
 
 @callback
 def async_hide_panel_unless_wanted(hass: HomeAssistant, leaving: GlowConfigEntry) -> None:
-    """Take the page out of the sidebar when no other loaded account wants it."""
+    """Take the page out of the sidebar when no other loaded account wants it.
+
+    Only a page this integration added is removed.
+    """
+    if not hass.data.get(_PANEL_ADDED):
+        return
     entries: list[GlowConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
     if any(shows_panel(e) for e in entries if e.entry_id != leaving.entry_id):
         return
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+    hass.data.pop(_PANEL_ADDED, None)
