@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Now in the Marketplace and HACS default catalog: the README's install steps lead with searching for it, with the custom repository step as a fallback.
 - Setup now asks whether to add the **UK Smart meter** page to the sidebar
