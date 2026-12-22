@@ -11,6 +11,7 @@ from unittest.mock import patch
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder.statistics import (
+    async_add_external_statistics,
     statistics_during_period,
     valid_statistic_id,
 )
@@ -1027,3 +1028,36 @@ async def test_a_deleted_statistic_is_back_filled_again(
         if "/readings" in str(call[1])
     ]
     assert min(asked) <= first  # from the first reading again, not just the last week
+
+
+@pytest.mark.parametrize(
+    ("days", "expected"),
+    [(390, 1000.0), (410, 1000.0), (800, 1000.0), (None, 0.0)],
+)
+async def test_running_total_survives_a_long_silence(
+    hass: HomeAssistant, days: int | None, expected: float
+) -> None:
+    """The total carries on after any silence, not only up to 400 days."""
+    sid = f"{DOMAIN}:silence"
+    now = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    meta = {
+        "source": DOMAIN,
+        "statistic_id": sid,
+        "name": "x",
+        "has_sum": True,
+        "mean_type": 0,
+        "unit_of_measurement": "kWh",
+        "unit_class": "energy",
+    }
+    if days is not None:
+        rows = [
+            {"start": now - timedelta(days=days, hours=1), "state": 1, "sum": 999.0},
+            {"start": now - timedelta(days=days), "state": 1, "sum": 1000.0},
+            # A later row must not count: only rows before ``now`` do.
+            {"start": now + timedelta(hours=1), "state": 1, "sum": 5000.0},
+        ]
+        async_add_external_statistics(hass, meta, rows)  # type: ignore[arg-type]
+    await async_wait_recording_done(hass)
+    importer = StatisticsImporter.__new__(StatisticsImporter)
+    importer.hass = hass
+    assert await importer._sum_before(sid, now) == expected
