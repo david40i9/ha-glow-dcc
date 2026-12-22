@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: if a meter sent nothing for more than 400 days and then started
+  again, its running total started again from 0, which showed as a big
+  drop in the Energy dashboard. It now carries on from the last total,
+  however long the gap.
+
 ## 0.5.0
 
 - Now in the Marketplace and HACS default catalog: the README's install steps lead with searching for it, with the custom repository step as a fallback.

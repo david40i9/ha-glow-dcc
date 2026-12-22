@@ -39,7 +39,7 @@ import random
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.components.recorder.models import (
     StatisticData,
@@ -320,6 +320,8 @@ def metadata(series: Series, resource_id: str, property_name: str) -> StatisticM
         unit_of_measurement=series.unit,
     )
 
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 # ------------------------------------------------------------------ importer
 
@@ -1027,21 +1029,31 @@ class StatisticsImporter:
     async def _sum_before(self, sid: str, start: datetime) -> float:
         """Running total of the last stored hour before ``start`` (0 if none)."""
         for lookback in (timedelta(days=2), timedelta(days=400)):
-            result = await get_instance(self.hass).async_add_executor_job(
-                statistics_during_period,
-                self.hass,
-                start - lookback,
-                start,
-                {sid},
-                "hour",
-                None,
-                {"sum"},
-            )
-            rows = [
-                row
-                for row in result.get(sid, [])
-                if dt_util.utc_from_timestamp(row["start"]) < start
-            ]
+            rows = await self._sums(sid, start - lookback, start, "hour")
             if rows:
                 return float(rows[-1].get("sum") or 0.0)
+        # Silent for over 400 days: look further back by month (one row per
+        # month, so this stays small). A month's sum is that of its last hour
+        # before the end of the range, and nothing is stored after it.
+        rows = await self._sums(sid, _EPOCH, start - timedelta(days=400), "month")
+        if rows:
+            return float(rows[-1].get("sum") or 0.0)
         return 0.0
+
+    async def _sums(
+        self, sid: str, begin: datetime, end: datetime, period: Literal["hour", "month"]
+    ) -> list[Mapping[str, Any]]:
+        """Stored ``sum`` rows for ``sid`` that start in ``[begin, end)``."""
+        result = await get_instance(self.hass).async_add_executor_job(
+            statistics_during_period,
+            self.hass,
+            begin,
+            end,
+            {sid},
+            period,
+            None,
+            {"sum"},
+        )
+        return [
+            row for row in result.get(sid, []) if dt_util.utc_from_timestamp(row["start"]) < end
+        ]
