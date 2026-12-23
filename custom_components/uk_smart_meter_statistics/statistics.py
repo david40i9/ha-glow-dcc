@@ -416,6 +416,25 @@ class StatisticsImporter:
         """True if saving ``new`` would alter the cost of any day already gone."""
         return any(plan.clear or plan.since for _p, _o, plan in self._plans(old, new))
 
+    def reprice_effect(
+        self, old: Mapping[str, Any], new: Mapping[str, Any]
+    ) -> dict[str, Any] | None:
+        """What saving ``new`` does to days already gone, or None if nothing.
+
+        ``since`` is the first day priced differently (None: the very first
+        one). ``rebuild`` means a meter's cost history has to be built again
+        from the start, whichever day the change is from.
+        """
+        plans = [plan for _p, _o, plan in self._plans(old, new) if plan.clear or plan.since]
+        if not plans:
+            return None
+        rebuild = any(plan.clear for plan in plans)
+        since = min((plan.since for plan in plans if plan.since), default=date.min)
+        return {
+            "since": None if rebuild or since == date.min else since.isoformat(),
+            "rebuild": rebuild,
+        }
+
     async def async_options_changed(self, old: Mapping[str, Any], new: Mapping[str, Any]) -> None:
         """Your tariff or cost source changed: arrange for the cost history it affects.
 

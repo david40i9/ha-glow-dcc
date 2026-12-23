@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- New: a **Settings** tab on the UK Smart meter page, for administrators. It
+  has everything under Configure, and lets you edit a tariff period instead of
+  adding it again. As you type prices it shows what your last 30 days would
+  have cost, next to the recorded cost. You can also enter a meter reading,
+  check for late readings straight away, and change your Bright login.
+- The page's activity log no longer loses its newest lines when you change a
+  setting.
 - Fixed: if a meter sent nothing for more than 400 days and then started
   again, its running total started again from 0, which showed as a big
   drop in the Energy dashboard. It now carries on from the last total,

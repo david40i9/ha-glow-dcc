@@ -5,12 +5,13 @@ dashboard, but it does let one add its own page to the sidebar (HACS did this
 for years). So this integration serves a small JavaScript page
 (``frontend/panel.js``) and registers it as a sidebar panel.
 
-The page has three tabs: an overview of each meter, its history, and the
-state of the link to Bright (Glowmarkt) with a log of what happened. It draws
-its own charts in plain SVG from the long-term statistics, so it needs no
-chart library and no cards installed. What it shows, for which entities and
-statistics, is worked out here and sent over two websocket commands:
-``panel`` (the meters) and ``status`` (the Bright link and the log).
+The page has three tabs: each meter's history, an overview with the state of
+the link to Bright (Glowmarkt) and a log of what happened, and (for
+administrators) the settings. It draws its own charts in plain SVG from the
+long-term statistics, so it needs no chart library and no cards installed.
+What it shows, for which entities and statistics, is worked out here and sent
+over two websocket commands: ``panel`` (the meters) and ``status`` (the Bright
+link and the log). The Settings tab has its own commands, in ``settings.py``.
 
 There is one page for the whole integration, showing every loaded account.
 It is in the sidebar while at least one account has "Show the Smart meter
@@ -21,6 +22,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -61,6 +64,8 @@ _STATIC_SERVED = f"{DOMAIN}_panel_static"
 # it added itself is ever removed, never a dashboard someone else put at the
 # same address.
 _PANEL_ADDED = f"{DOMAIN}_panel_added"
+# In hass.data: the accounts being reloaded after a change of settings.
+_RESTARTING = f"{DOMAIN}_restarting"
 
 METER_TITLES = {
     "electricity_import": "Electricity import",
@@ -273,12 +278,40 @@ def _file_hash() -> str:
 
 
 @callback
+def is_restarting(hass: HomeAssistant, entry: GlowConfigEntry) -> bool:
+    """Whether a change of settings is still being put into effect."""
+    return entry.entry_id in hass.data.get(_RESTARTING, ())
+
+
+@contextmanager
+def restarting(hass: HomeAssistant, entry: GlowConfigEntry) -> Iterator[None]:
+    """Mark the account as reloading after a change of settings."""
+    accounts: set[str] = hass.data.setdefault(_RESTARTING, set())
+    accounts.add(entry.entry_id)
+    try:
+        yield
+    finally:
+        accounts.discard(entry.entry_id)
+
+
+async def async_reload_keeping_page(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
+    """Reload the account without taking the page away from whoever is on it."""
+    with restarting(hass, entry):
+        await hass.config_entries.async_reload(entry.entry_id)
+
+
+@callback
 def async_hide_panel_unless_wanted(hass: HomeAssistant, leaving: GlowConfigEntry) -> None:
     """Take the page out of the sidebar when no other loaded account wants it.
 
-    Only a page this integration added is removed.
+    Only a page this integration added is removed. It stays while an account
+    that shows it reloads after a change of settings: Home Assistant sends
+    anyone looking at a page that goes away to their default dashboard, and
+    the change was probably made on this page.
     """
     if not hass.data.get(_PANEL_ADDED):
+        return
+    if is_restarting(hass, leaving) and shows_panel(leaving):
         return
     entries: list[GlowConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
     if any(shows_panel(e) for e in entries if e.entry_id != leaving.entry_id):

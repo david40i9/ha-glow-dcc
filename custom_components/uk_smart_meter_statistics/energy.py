@@ -18,6 +18,7 @@ from typing import Any, Final
 from homeassistant.core import HomeAssistant
 
 from .api import VirtualEntity
+from .const import DOMAIN
 from .statistics import PAIRINGS, statistic_id
 from .tariff import periods_from_options
 
@@ -67,6 +68,23 @@ def build_sources(entities: list[VirtualEntity], options: dict[str, Any]) -> lis
             sources.append({"type": "gas", "stat_energy_from": used, "stat_cost": gas_cost})
             break
     return sources
+
+
+async def async_energy_status(hass: HomeAssistant) -> str | None:
+    """Whether the Energy dashboard uses these statistics ("ours"), something
+    else for grid or gas ("other"), or neither yet ("none"). None if unknown."""
+    try:
+        from homeassistant.components.energy.data import async_get_manager
+
+        manager = await async_get_manager(hass)
+        existing: list[Any] = list(manager.data["energy_sources"]) if manager.data else []
+        used = [s for s in existing if s.get("type") in ("grid", "gas")]
+        if any(str(s.get("stat_energy_from") or "").startswith(f"{DOMAIN}:") for s in used):
+            return "ours"
+        return "other" if used else "none"
+    except Exception:
+        _LOGGER.exception("Could not read the Energy dashboard's settings")
+        return None
 
 
 async def async_add_to_energy_dashboard(

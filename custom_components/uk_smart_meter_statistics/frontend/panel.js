@@ -1,10 +1,11 @@
 // The "UK Smart meter" sidebar page of UK Smart Meter Statistics.
 //
-// Two tabs: History (daily and hourly charts, the default) and Overview (the
+// Three tabs: History (daily and hourly charts, the default), Overview (the
 // numbers that matter per meter, then the link to Bright (Glowmarkt) and a log
-// of what happened). What to show comes from the integration over two websocket
-// commands (worked out in panel.py); the readings come from Home Assistant's
-// long-term statistics. Charts are plain SVG drawn here: no chart library.
+// of what happened) and, for administrators, Settings. What to show comes from
+// the integration over websocket commands (worked out in panel.py and
+// settings.py); the readings come from Home Assistant's long-term statistics.
+// Charts are plain SVG drawn here: no chart library.
 //
 // Design rules followed (from the data-visualisation guidance): one headline
 // figure per view, stat tiles before charts, thin bars with a 2px surface gap
@@ -17,6 +18,7 @@ const DOMAIN = "uk_smart_meter_statistics";
 const TABS = [
   ["history", "History"],
   ["overview", "Overview"],
+  ["settings", "Settings"], // administrators only
 ];
 // One colour per meter, the same everywhere on the page. Checked with the palette
 // validator on all pairs (worst CVD ΔE 12.6 light / 12.8 dark). Import's two rates
@@ -145,6 +147,9 @@ class Fmt {
   }
   pence(gbp, unit) {
     return gbp === null ? "—" : `${(gbp * 100).toLocaleString(this.lang, { maximumFractionDigits: 2 })}p${unit}`;
+  }
+  p(value) { // already in pence
+    return `${value.toLocaleString(this.lang, { maximumFractionDigits: 3 })}p`;
   }
 }
 
@@ -293,6 +298,39 @@ function statusChip(level, text) {
   return el("span", { class: `chip ${level}` }, el("i", { "aria-hidden": "true" }, STATUS_ICON[level] || "i"), text);
 }
 
+// ---------------------------------------------------------- settings helpers
+
+function errorText(err) {
+  return err && err.message ? err.message : String(err);
+}
+
+// A date such as "2026-04-01" as a moment that is on that day in the UK.
+function noon(day) {
+  return new Date(`${day}T12:00:00Z`);
+}
+
+function priceLine(f, p) {
+  const two = p.offpeak_rate !== undefined;
+  const price = (value, unit, label) => el("span", { class: "price" },
+    el("span", { class: "value" }, f.p(value), el("small", {}, unit)), el("span", { class: "sub" }, label));
+  return el("div", { class: "prices" },
+    two ? price(p.offpeak_rate, "/kWh", `Off-peak ${p.offpeak_start} to ${p.offpeak_end}`) : null,
+    price(p.unit_rate, "/kWh", two ? "Peak" : "All day"),
+    price(p.standing_charge, "/day", "Standing charge"));
+}
+
+// The 24 hours of a day as a bar, off-peak in the lighter blue the charts use.
+function dayStrip(p, colors) {
+  const at = (clock) => { const [h, m] = clock.split(":").map(Number); return ((h * 60 + m) / 1440) * 100; };
+  const from = at(p.offpeak_start);
+  const to = at(p.offpeak_end);
+  const parts = from < to ? [[from, to]] : [[0, to], [from, 100]];
+  return el("div", { class: "strip", role: "img", "aria-label": `Off-peak from ${p.offpeak_start} to ${p.offpeak_end}` },
+    el("div", { class: "bar24", style: `background:${colors.peak}` },
+      parts.map(([a, b]) => el("i", { style: `left:${a}%;width:${b - a}%;background:${colors.offpeak}` }))),
+    el("div", { class: "hours", "aria-hidden": "true" }, ["00", "06", "12", "18", "24"].map((h) => el("span", {}, h))));
+}
+
 // ------------------------------------------------------------------- panel
 
 class UkSmartMeterPanel extends HTMLElement {
@@ -336,7 +374,9 @@ class UkSmartMeterPanel extends HTMLElement {
   async _start() {
     this._fmt = new Fmt(this._hass);
     const nav = this.shadowRoot.querySelector(".tabs");
-    for (const [id, label] of TABS) {
+    const admin = Boolean(this._hass.user && this._hass.user.is_admin);
+    if (this._tab === "settings" && !admin) this._tab = "history";
+    for (const [id, label] of TABS.filter(([tab]) => admin || tab !== "settings")) {
       nav.append(el("button", {
         role: "tab", type: "button", "data-tab": id,
         onclick: () => { this._tab = id; localStorage.setItem(`${DOMAIN}.tab`, id); this._render(); },
@@ -363,13 +403,16 @@ class UkSmartMeterPanel extends HTMLElement {
       b.setAttribute("aria-selected", String(b.dataset.tab === this._tab));
     }
     const content = this.shadowRoot.querySelector(".content");
-    if (!this._layout.properties.length) {
+    if (!this._layout.properties.length && this._tab !== "settings") {
       this._message("No smart meter data to show yet. Check Settings → Devices & services → UK Smart Meter Statistics, and Settings → Repairs.");
       return;
     }
     content.classList.add("busy"); // keep the old view, faded, while the new one loads
+    const tab = this._tab;
     try {
-      const view = this._tab === "history" ? await this._history() : await this._overview();
+      const view = tab === "history" ? await this._history()
+        : tab === "settings" ? await this._settings() : await this._overview();
+      if (tab !== this._tab) return; // another tab was chosen while this one loaded
       content.replaceChildren(view);
     } catch (err) {
       content.replaceChildren(el("p", { class: "message" }, `Something went wrong drawing this tab: ${err && err.message ? err.message : err}`));
@@ -707,6 +750,478 @@ class UkSmartMeterPanel extends HTMLElement {
     }
     return wrap;
   }
+
+  // ------------------------------------------------------------- settings
+  //
+  // Everything under Configure, on the page. Each choice is saved on its own, so
+  // there is no Save button to forget; a tariff period is a small form. Saving
+  // restarts the account, so the tab waits for that and then reads everything
+  // again. A form that is still open is left as it is meanwhile.
+
+  async _settings() {
+    // Coming back to the tab with a form half filled in: carry on with it.
+    if (this._settingsView && this._settingsView.querySelector("[data-open]")) return this._settingsView;
+    this._prices = new Map();
+    this._note = el("p", { class: "saving", role: "status" });
+    this._cards = el("div", { class: "stack" });
+    this._settingsView = el("div", { class: "settings" }, this._note, this._cards);
+    await this._loadSettings();
+    return this._settingsView;
+  }
+
+  async _loadSettings() {
+    this._set = await this._hass.callWS({ type: `${DOMAIN}/settings` });
+    const old = new Map([...this._cards.querySelectorAll("[data-card]")].map((n) => [n.dataset.card, n]));
+    const many = this._set.accounts.length > 1;
+    const card = (acc, name, ...body) => {
+      const id = `${acc.entry_id} ${name}`;
+      const open = old.get(id);
+      if (open && open.querySelector("[data-open]")) return open;
+      return el("article", { class: "card", "data-card": id }, ...body);
+    };
+    this._cards.replaceChildren(...this._set.accounts.map((acc) => el("div", { class: "stack" },
+      many ? el("p", { class: "account" }, `Bright account ${acc.username}`) : null,
+      acc.loaded ? null : el("div", { class: "banner" }, el("p", {},
+        "Not connected to Glowmarkt right now, so only the login can be changed. Home Assistant keeps trying by itself.",
+        acc.problem ? ` (${acc.problem})` : "")),
+      acc.meters.length ? el("section", {},
+        el("h2", {}, "Your tariff"),
+        el("p", { class: "lead" }, "Prices as on your bill, including VAT. They add your standing charge and check Glowmarkt's cost every day."),
+        el("div", { class: "tariffs" }, acc.meters.map((m) => {
+          const node = card(acc, `tariff ${m.key}`, this._tariffCard(acc, m));
+          node.classList.add("meter");
+          node.style.setProperty("--meter", this._colors[m.key]);
+          return node;
+        }))) : null,
+      acc.loaded ? el("section", {},
+        el("h2", {}, "Readings"),
+        card(acc, "recheck", this._recheckCard(acc)),
+        acc.readings.map((r) => card(acc, `reading ${r.entity_id}`, this._readingCard(acc, r)))) : null,
+      acc.loaded ? el("section", {},
+        el("h2", {}, "Home Assistant"),
+        card(acc, "energy", this._energyCard(acc)),
+        card(acc, "page", this._pageCard(acc)),
+        acc.properties.length > 1 || acc.properties.some((p) => p.ignored)
+          ? card(acc, "properties", this._propertiesCard(acc)) : null) : null,
+      el("section", {},
+        el("h2", {}, "Bright login"),
+        card(acc, "login", this._loginCard(acc))))));
+  }
+
+  // Send a change. Resolves to the reply, or shows what was wrong in `out` and resolves to null.
+  async _send(out, command, data) {
+    out.replaceChildren();
+    try {
+      return await this._hass.callWS({ type: `${DOMAIN}/settings/${command}`, ...data });
+    } catch (err) {
+      out.replaceChildren(el("p", { class: "error", role: "alert" }, errorText(err)));
+      return null;
+    }
+  }
+
+  // Save a change to one card. If it would alter past costs, ask in `out` what to do about them first.
+  async _change(out, command, data) {
+    const reply = await this._send(out, command, data);
+    if (!reply) return;
+    if (reply.saved) { await this._saved(out); return; }
+    const { since, rebuild } = reply.reprice;
+    const f = this._fmt;
+    // Only today, which is still filling in anyway: nothing worth asking about.
+    if (!rebuild && since === f.dayKey(new Date())) { await this._change(out, command, { ...data, reprice: "from" }); return; }
+    const from = since ? `from ${f.day(noon(since), true)}` : "from your first reading";
+    const again = (mode) => () => this._change(out, command, { ...data, reprice: mode });
+    this._ask(out, rebuild
+      ? "This changes how past days are priced, and the whole cost history for this meter has to be worked out again."
+      : `This changes the cost of days that have already happened, ${from}.`,
+    rebuild
+      ? [["Work it out again", again("all"), "Takes a few minutes."],
+        ["Only from now on", again("keep"), "Leaves past costs as they are."]]
+      : [[since ? `Update costs ${from}` : "Update past costs", again("from"), since ? "Earlier days stay as they are." : null],
+        ["Only from now on", again("keep"), "Leaves past costs as they are."],
+        since ? ["Rebuild all costs", again("all"), "If an earlier price was wrong too."] : null].filter(Boolean));
+  }
+
+  // A question where the change was made: a button per answer, and Cancel.
+  _ask(out, question, answers) {
+    out.replaceChildren(el("div", { class: "ask", role: "group", "data-open": "", "aria-label": question },
+      el("p", {}, question),
+      answers.map(([label, onclick, note], i) => el("div", { class: "answer" },
+        el("button", { type: "button", class: i === 0 ? "btn primary" : "btn", onclick }, label),
+        note ? el("span", { class: "sub" }, note) : null)),
+      el("div", { class: "answer" }, el("button", {
+        type: "button", class: "link",
+        // Asked by a form: back to the form, with what was typed still in it.
+        onclick: () => (out.closest("form") ? out.replaceChildren() : this._loadCard(out)),
+      }, "Cancel"))));
+    out.querySelector("button").focus();
+  }
+
+  // Close whatever is open in this card, and draw the settings as they are.
+  async _loadCard(node) {
+    this._close(node);
+    await this._loadSettings();
+  }
+
+  _close(node) {
+    const card = node.closest("[data-card]");
+    if (card) for (const open of card.querySelectorAll("[data-open]")) open.removeAttribute("data-open");
+  }
+
+  async _saved(node) {
+    this._close(node);
+    const run = {};
+    this._run = run; // a newer save takes over from this one
+    const view = this._settingsView;
+    this._cards.inert = true;
+    this._note.replaceChildren("Saving…");
+    this._note.classList.add("on");
+    const started = Date.now();
+    const current = () => this._run === run && this.isConnected;
+    try {
+      for (;;) {
+        const { accounts } = await this._hass.callWS({ type: `${DOMAIN}/settings` });
+        if (!accounts.some((a) => a.busy)) break;
+        if (Date.now() - started > 8000) this._note.replaceChildren("Saved. Waiting for an import to finish before it takes effect; this can take a few minutes.");
+        await new Promise((done) => { setTimeout(done, 500); });
+        if (!current()) return;
+      }
+      this._layout = await this._hass.callWS({ type: `${DOMAIN}/panel` });
+      if (!current() || view !== this._settingsView) return;
+      this._prices.clear();
+      await this._loadSettings();
+      this._note.replaceChildren("Saved ✓");
+    } catch (err) {
+      this._note.replaceChildren(`Saved, but this page couldn't be refreshed: ${errorText(err)}`);
+    } finally {
+      if (this._run === run) this._cards.inert = false;
+    }
+    setTimeout(() => { if (this._run === run) this._note.classList.remove("on"); }, 4000);
+  }
+
+  // -- tariff
+
+  _tariffCard(acc, meter) {
+    const f = this._fmt;
+    const today = f.dayKey(new Date());
+    const { periods } = meter;
+    const nowAt = periods.findLastIndex((p) => p.start <= today);
+    const out = el("div", { class: "out" });
+    const list = el("ol", { class: "periods" }, periods.map((p, i) => {
+      const next = periods[i + 1];
+      const dates = `${f.day(noon(p.start), true)} ${next ? `to ${f.day(new Date(noon(next.start).getTime() - 864e5), true)}` : "onwards"}`;
+      const row = el("li", { class: i === nowAt ? "now" : i < nowAt ? "past" : "next" });
+      const slot = el("div", { class: "out" });
+      const edit = () => this._openPeriod(acc, meter, slot, p, p.start);
+      const remove = () => this._ask(slot, `Remove the prices for ${dates}?`, [
+        ["Remove", () => this._change(slot, "tariff", { entry_id: acc.entry_id, meter: meter.key, replaces: p.start })]]);
+      row.append(
+        el("div", { class: "period-head" },
+          el("span", {}, el("strong", {}, i === nowAt ? "Now" : i < nowAt ? "Ended" : "Coming up"), el("span", { class: "sub" }, ` · ${dates}`)),
+          acc.loaded ? el("span", { class: "actions" },
+            el("button", { type: "button", class: "link", "aria-label": `Edit the prices for ${dates}`, onclick: edit }, "Edit"),
+            el("button", { type: "button", class: "link", "aria-label": `Remove the prices for ${dates}`, onclick: remove }, "Remove")) : null),
+        priceLine(f, p), p.offpeak_rate === undefined ? null : dayStrip(p, this._colors), slot);
+      return row;
+    }).reverse());
+    const add = (start) => this._openPeriod(acc, meter, out, start, null);
+    const source = (value, label) => el("button", {
+      type: "button", "aria-pressed": String(meter.source === value),
+      disabled: !acc.loaded || (value === "tariff" && !periods.length),
+      onclick: () => {
+        if (meter.source !== value) this._change(out, "options", { entry_id: acc.entry_id, changes: { cost_source: { [meter.key]: value } } });
+      },
+    }, label);
+    return [
+      el("div", { class: "card-head" }, meterTitle(meter, this._colors[meter.key])),
+      el("div", { class: "field" }, el("span", { class: "label" }, "Work out cost from"),
+        el("div", { class: "segments", role: "group", "aria-label": `Work out ${meter.title.toLowerCase()} cost from` },
+          source("glow", "Glowmarkt's cost"), source("tariff", "My tariff")),
+        periods.length ? null : el("span", { class: "sub" }, "Add your tariff first to choose it here.")),
+      periods.length ? list : null,
+      acc.loaded ? el("div", { class: "add" },
+        el("button", { type: "button", class: "btn", onclick: () => add(periods.length ? { ...periods[periods.length - 1], start: "" } : null) },
+          periods.length ? "Add a price change" : "Add your tariff"),
+        !periods.length && meter.glow ? el("button", { type: "button", class: "link", onclick: () => add(meter.glow) },
+          `Start from Glowmarkt's: ${f.p(meter.glow.unit_rate)}/kWh, ${f.p(meter.glow.standing_charge)}/day`) : null) : null,
+      out,
+    ];
+  }
+
+  // The form for one tariff period. `replaces` is the start of the one being edited.
+  _openPeriod(acc, meter, slot, from, replaces) {
+    const f = this._fmt;
+    const start = from || {};
+    const box = (name, label, unit, attrs) => {
+      const input = el("input", { name, id: `${name}-${acc.entry_id}-${meter.key}`, ...attrs, value: start[name] ?? attrs.value });
+      return el("div", { class: "field" }, el("label", { for: input.id }, label),
+        el("span", { class: "with-unit" }, input, unit ? el("span", { class: "sub" }, unit) : null));
+    };
+    const pence = { type: "number", min: 0, max: 1000, step: "any", inputmode: "decimal", required: true };
+    const two = start.offpeak_rate !== undefined && start.offpeak_rate !== null;
+    const tick = el("input", { type: "checkbox", checked: two });
+    const cheap = el("fieldset", { class: "fields" },
+      box("offpeak_rate", "Off-peak rate", "p/kWh", pence),
+      box("offpeak_start", "From", null, { type: "time", required: true, value: "00:00" }),
+      box("offpeak_end", "Until", null, { type: "time", required: true, value: "07:00" }));
+    const rateLabel = el("span", {}, "Unit rate");
+    const rate = box("unit_rate", "", "p/kWh", pence);
+    rate.querySelector("label").append(rateLabel);
+    const live = el("div", { class: "live" });
+    const out = el("div", { class: "out" });
+    const read = () => {
+      const value = (name) => form.elements[name].value;
+      const price = (name) => (value(name) === "" ? null : Number(value(name)));
+      return {
+        start: value("start"), standing_charge: price("standing_charge"), unit_rate: price("unit_rate"),
+        ...(tick.checked ? { offpeak_rate: price("offpeak_rate"), offpeak_start: value("offpeak_start"), offpeak_end: value("offpeak_end") } : {}),
+      };
+    };
+    const update = async () => {
+      out.replaceChildren(); // an error or question about what was typed before
+      cheap.hidden = !tick.checked;
+      cheap.disabled = !tick.checked; // so its empty boxes don't stop the form
+      rateLabel.textContent = tick.checked ? "Peak rate" : "Unit rate";
+      const p = read();
+      const usable = p.standing_charge !== null && p.unit_rate !== null
+        && (!tick.checked || (p.offpeak_rate !== null && p.offpeak_start && p.offpeak_end && p.offpeak_start !== p.offpeak_end));
+      if (!usable) { live.replaceChildren(); return; }
+      const strip = tick.checked ? dayStrip(p, this._colors) : null;
+      const text = live.querySelector(".estimate") || el("p", { class: "estimate" });
+      live.replaceChildren(...[strip, text].filter(Boolean));
+      const asked = {};
+      live.asked = asked;
+      const found = await this._estimate(meter, p);
+      if (live.asked !== asked) return;
+      text.replaceChildren(...(found ? [
+        "Your last ", found.days === 1 ? "full day" : `${found.days} full days`, ` (${f.kwh(found.kwh, 0)}) at these prices: about `,
+        el("strong", {}, f.gbp(found.cost)), ".",
+        found.recorded === null ? "" : ` Recorded cost: ${f.gbp(found.recorded)}.`] : []));
+    };
+    const form = el("form", {
+      class: "period-form", "data-open": "", oninput: update,
+      onsubmit: (ev) => {
+        ev.preventDefault();
+        this._change(out, "tariff", { entry_id: acc.entry_id, meter: meter.key, period: read(), replaces });
+      },
+    },
+    el("div", { class: "fields" },
+      box("start", "First day", null, { type: "date", required: true }),
+      box("standing_charge", "Standing charge", "p/day", pence), rate),
+    el("label", { class: "check" }, tick, "Cheaper at certain times of day"),
+    cheap, live,
+    el("div", { class: "answer" },
+      el("button", { type: "submit", class: "btn primary" }, "Save"),
+      el("button", { type: "button", class: "link", onclick: () => this._loadCard(form) }, "Cancel")),
+    out);
+    // One form at a time in a card.
+    const card = slot.closest("[data-card]");
+    for (const other of card.querySelectorAll("[data-open]")) other.remove();
+    slot.replaceChildren(form);
+    if (!form.elements.start.value) form.elements.start.value = f.dayKey(new Date());
+    update();
+    form.elements[replaces ? "unit_rate" : "start"].focus();
+  }
+
+  // What the last 30 full days would have cost at these prices, from the hourly statistics.
+  async _estimate(meter, period) {
+    if (!meter.statistics.length) return null;
+    const id = meter.statistics.map((s) => s.usage).join();
+    if (!this._prices.has(id)) {
+      this._prices.set(id, Promise.all([
+        this._stats(meter.statistics.map((s) => s.usage), 32, "hour"),
+        this._stats(meter.statistics.map((s) => s.cost).filter(Boolean), 32, "day"),
+      ]));
+    }
+    let hourly, daily;
+    try { [hourly, daily] = await this._prices.get(id); } catch { this._prices.delete(id); return null; }
+    const f = this._fmt;
+    const windows = period.offpeak_rate === undefined ? []
+      : [{ start: "", from: period.offpeak_start, to: period.offpeak_end }];
+    let kwh = 0, pence = 0, recorded = 0, most = 0;
+    for (const { usage, cost } of meter.statistics) {
+      const days = new Map();
+      for (const r of hourly[usage] || []) {
+        if (r.change === null || r.change === undefined) continue;
+        const date = new Date(r.start);
+        const key = f.dayKey(date);
+        const day = days.get(key) || { hours: 0, kwh: 0, pence: 0 };
+        day.hours += 1;
+        day.kwh += r.change;
+        day.pence += r.change * (isOffpeak(windows, key, f.clock(date)) ? period.offpeak_rate : period.unit_rate);
+        days.set(key, day);
+      }
+      // Full days only: 23 hours covers the day the clocks go forward.
+      const full = [...days].filter(([, d]) => d.hours >= 23).sort(([a], [b]) => (a < b ? -1 : 1)).slice(-30);
+      most = Math.max(most, full.length);
+      for (const [key, d] of full) {
+        kwh += d.kwh;
+        pence += d.pence + period.standing_charge;
+        const was = cost ? this._onDay(daily[cost], key) : null;
+        recorded = recorded === null || was === null ? null : recorded + was;
+      }
+    }
+    return most ? { days: most, kwh, cost: pence / 100, recorded } : null;
+  }
+
+  // -- the other cards
+
+  _recheckCard(acc) {
+    const out = el("div", { class: "out" });
+    const names = { 0: "Off", 365: "1 year" };
+    const now = async () => {
+      out.replaceChildren(el("p", { class: "sub", role: "status" }, "Checking. You can leave this page; what it finds goes in the activity log on the Overview."));
+      try {
+        await this._hass.callService(DOMAIN, "recheck_gaps", {});
+        out.replaceChildren(el("p", { class: "sub", role: "status" }, "Done. See the activity log on the Overview."));
+      } catch (err) { out.replaceChildren(el("p", { class: "error", role: "alert" }, errorText(err))); }
+    };
+    return [
+      el("h3", {}, "Look again for late readings"),
+      el("p", { class: "lead" }, "Glowmarkt sometimes fills in readings days or weeks late. Once a day, go back over this many days and add any that have turned up."),
+      el("div", { class: "row" },
+        el("div", { class: "segments", role: "group", "aria-label": "How far back to look" }, this._set.recheck_choices.map((d) => el("button", {
+          type: "button", "aria-pressed": String(d === acc.recheck_days),
+          onclick: () => { if (d !== acc.recheck_days) this._change(out, "options", { entry_id: acc.entry_id, changes: { recheck_days: d } }); },
+        }, names[d] || `${d} days`))),
+        acc.recheck_days ? el("button", { type: "button", class: "link", onclick: now }, "Check now") : null),
+      out,
+    ];
+  }
+
+  _readingCard(acc, r) {
+    const f = this._fmt;
+    const out = el("div", { class: "out" });
+    const estimate = num(this._hass.states[r.entity_id]);
+    const whole = (v) => v.toLocaleString(f.lang, { maximumFractionDigits: 0 });
+    const now = new Date();
+    const id = (name) => `${name}-${r.entity_id}`;
+    const open = () => {
+      const form = el("form", {
+        class: "period-form", "data-open": "",
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          try {
+            await this._hass.callService(DOMAIN, "set_meter_reading",
+              { reading: Number(form.elements.reading.value), taken_at: form.elements.taken_at.value }, { entity_id: r.entity_id });
+            await this._saved(form);
+          } catch (err) { problem.replaceChildren(el("p", { class: "error", role: "alert" }, errorText(err))); }
+        },
+      },
+      el("div", { class: "fields" },
+        el("div", { class: "field" }, el("label", { for: id("reading") }, "Reading on the meter"),
+          el("span", { class: "with-unit" }, el("input", { id: id("reading"), name: "reading", type: "number", min: 0, max: 9999999, step: "any", inputmode: "decimal", required: true }), el("span", { class: "sub" }, "kWh"))),
+        el("div", { class: "field" }, el("label", { for: id("taken") }, "Taken at"),
+          el("input", { id: id("taken"), name: "taken_at", type: "datetime-local", required: true, value: `${f.dayKey(now)}T${f.clock(now)}` }))),
+      el("div", { class: "answer" }, el("button", { type: "submit", class: "btn primary" }, "Save"),
+        el("button", { type: "button", class: "link", onclick: () => this._loadCard(form) }, "Cancel")));
+      const problem = el("div", { class: "out" });
+      form.append(problem);
+      out.replaceChildren(form);
+      form.elements.reading.focus();
+    };
+    return [
+      el("h3", {}, `Meter reading · ${r.title}`, acc.properties.length > 1 ? el("span", { class: "sub" }, ` · ${r.property}`) : null),
+      el("p", { class: "lead" }, r.reading === null
+        ? "Type in what your meter shows once, and a sensor keeps it up to date from your usage."
+        : `${estimate === null ? "" : `About ${whole(estimate)} kWh now. `}Counted from ${whole(r.reading)} kWh at ${f.when(new Date(r.taken_at))}.`),
+      el("button", { type: "button", class: "btn", onclick: open }, r.reading === null ? "Enter a reading" : "Enter a new reading"),
+      out,
+    ];
+  }
+
+  _energyCard(acc) {
+    const out = el("div", { class: "out" });
+    const status = this._set.energy;
+    const add = async () => {
+      const reply = await this._send(out, "energy", { entry_id: acc.entry_id });
+      if (!reply) return;
+      if (reply.outcome === "added") { await this._loadSettings(); return; }
+      out.replaceChildren(el("p", { class: "error", role: "alert" }, reply.outcome === "already_set_up"
+        ? "It already has a grid or gas source, so nothing was changed."
+        : "They couldn't be added automatically. Add them under Settings → Dashboards → Energy."));
+    };
+    return [
+      el("div", { class: "card-head" }, el("h3", {}, "Energy dashboard"), status === "ours" ? statusChip("good", "Using these statistics") : null),
+      el("p", { class: "lead" }, status === "ours" ? "To change which statistics it uses, edit it under Settings → Dashboards → Energy."
+        : status === "other" ? "It already has another grid or gas source, so it is left alone. To use these statistics instead, edit it under Settings → Dashboards → Energy and pick the ones that start with “Smart meter”."
+          : "Adds your electricity (with export, if you have it) and gas as its grid and gas sources."),
+      status === "ours" || status === "other" ? null : el("button", { type: "button", class: "btn", onclick: add }, "Add to the Energy dashboard"),
+      out,
+    ];
+  }
+
+  _pageCard(acc) {
+    const out = el("div", { class: "out" });
+    const set = (show) => () => this._change(out, "options", { entry_id: acc.entry_id, changes: { show_panel: show } });
+    return [
+      el("h3", {}, "This page"),
+      el("p", { class: "lead" }, acc.show_panel ? "Shown in the sidebar for everyone who uses this Home Assistant."
+        : "This account doesn't ask for the page; it is here because another account does."),
+      el("button", {
+        type: "button", class: "btn",
+        onclick: acc.show_panel ? () => this._ask(out,
+          "Hide this page? To bring it back, go to Settings → Devices & services → UK Smart Meter Statistics → Configure → Sidebar page.",
+          [["Hide it", set(false)]]) : set(true),
+      }, acc.show_panel ? "Hide from the sidebar" : "Show in the sidebar"),
+      out,
+    ];
+  }
+
+  _propertiesCard(acc) {
+    const out = el("div", { class: "out" });
+    const ignored = acc.properties.filter((p) => p.ignored).map((p) => p.id);
+    const save = (list) => this._change(out, "options", { entry_id: acc.entry_id, changes: { ignored_properties: list } });
+    return [
+      el("h3", {}, "Properties"),
+      el("p", { class: "lead" }, "Ignore one you have moved out of, or that Glowmarkt refuses data for."),
+      el("ul", { class: "properties" }, acc.properties.map((p) => el("li", {},
+        el("span", {}, p.name, p.ignored ? el("span", { class: "sub" }, " · ignored") : null),
+        el("button", {
+          type: "button", class: "link", "aria-label": `${p.ignored ? "Bring back" : "Ignore"} ${p.name}`,
+          onclick: () => (p.ignored ? save(ignored.filter((i) => i !== p.id))
+            : this._ask(out, `Ignore ${p.name}? Its devices and sensors are removed and nothing more is imported for it. Statistics you already have are kept, and you can bring it back.`,
+              [["Ignore it", () => save([...ignored, p.id])]])),
+        }, p.ignored ? "Bring back" : "Ignore")))),
+      out,
+    ];
+  }
+
+  _loginCard(acc) {
+    const out = el("div", { class: "out" });
+    const id = (name) => `${name}-${acc.entry_id}`;
+    const open = () => {
+      const problem = el("div", { class: "out" });
+      const button = el("button", { type: "submit", class: "btn primary" }, "Check and save");
+      const form = el("form", {
+        class: "period-form", "data-open": "",
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          button.disabled = true;
+          button.textContent = "Checking with Bright…";
+          const reply = await this._send(problem, "login", {
+            entry_id: acc.entry_id, username: form.elements.username.value, password: form.elements.password.value,
+          });
+          button.disabled = false;
+          button.textContent = "Check and save";
+          if (reply) await this._saved(form);
+        },
+      },
+      el("div", { class: "fields" },
+        el("div", { class: "field" }, el("label", { for: id("username") }, "Email address"),
+          el("input", { id: id("username"), name: "username", type: "email", autocomplete: "username", required: true, value: acc.username })),
+        el("div", { class: "field" }, el("label", { for: id("password") }, "Password"),
+          el("input", { id: id("password"), name: "password", type: "password", autocomplete: "current-password", required: true }))),
+      el("div", { class: "answer" }, button, el("button", { type: "button", class: "link", onclick: () => this._loadCard(form) }, "Cancel")),
+      problem);
+      out.replaceChildren(form);
+      form.elements.password.focus();
+    };
+    return [
+      el("p", { class: "lead" }, "Signed in as ", el("strong", {}, acc.username), ". Changed your password in the Bright app? Enter the new one here."),
+      el("button", { type: "button", class: "btn", onclick: open }, "Change login"),
+      out,
+    ];
+  }
 }
 
 const STYLE = `
@@ -805,6 +1320,59 @@ details.activity[open] > summary { margin-bottom:8px; }
   padding:8px 0; border-bottom:1px solid var(--hair); }
 .log .dot { width:8px; height:8px; border-radius:50%; background:var(--ink-2); opacity:.6; justify-self:center; }
 .log .when { color:var(--ink-2); font-size:.85rem; font-variant-numeric:tabular-nums; }
+/* settings */
+.settings { max-width:1000px; margin:0 auto; }
+.settings section { margin-top:28px; } .settings .stack > section:first-child { margin-top:0; }
+.settings [inert] { opacity:.6; }
+.lead { margin:0 0 12px; color:var(--ink-2); font-size:.9rem; line-height:1.45; max-width:70ch; }
+h2 + .lead { margin-left:4px; }
+.settings h3 + .lead { margin-top:4px; }
+.account { margin:0 4px 8px; font-weight:500; }
+.saving { position:sticky; top:8px; z-index:3; width:fit-content; max-width:100%; box-sizing:border-box; margin:0 auto; padding:8px 16px;
+  border-radius:999px; background:var(--primary-text-color); color:var(--primary-background-color); font-size:.9rem; visibility:hidden; height:0; padding-block:0; overflow:hidden; }
+.saving.on { visibility:visible; height:auto; padding-block:8px; margin-bottom:8px; }
+.tariffs { display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(min(100%, 400px), 1fr)); align-items:start; }
+.stack .tariffs > .card { margin-top:0; }
+.field { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.field > label, .field > .label { font-size:.85rem; color:var(--ink-2); }
+.segments { display:inline-flex; flex-wrap:wrap; gap:4px; padding:3px; border-radius:10px; border:1px solid var(--hair); align-self:flex-start; }
+.segments button { font:inherit; font-size:.9rem; border:0; background:none; color:var(--primary-text-color); padding:6px 12px; border-radius:7px; cursor:pointer; }
+.segments button[aria-pressed="true"] { background:var(--primary-text-color); color:var(--surface); font-weight:500; }
+.segments button:disabled { color:var(--ink-2); opacity:.6; cursor:default; }
+.row, .add, .answer { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+.add { margin-top:16px; }
+.btn { font:inherit; font-size:.9rem; font-weight:500; padding:8px 16px; border-radius:8px; border:1px solid var(--hair); background:none; color:var(--primary-text-color); cursor:pointer; }
+.btn.primary { background:var(--primary-color); border-color:var(--primary-color); color:var(--text-primary-color, #fff); }
+.btn:disabled { opacity:.6; cursor:default; }
+.settings :is(button, input, select):focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
+.periods, .properties { list-style:none; margin:16px 0 0; padding:0; }
+.periods li { padding:12px 0; border-top:1px solid var(--hair); }
+.periods li.past .prices { opacity:.8; }
+.period-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; }
+.actions { display:flex; gap:16px; font-size:.9rem; }
+.prices { display:flex; flex-wrap:wrap; gap:8px 24px; margin-top:8px; }
+.price { display:flex; flex-direction:column; }
+.price .value { font-size:1.25rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.price small { font-size:.8rem; font-weight:400; color:var(--ink-2); }
+.strip { margin-top:12px; }
+.bar24 { position:relative; height:10px; border-radius:5px; overflow:hidden; }
+.bar24 i { position:absolute; top:0; bottom:0; }
+.hours { display:flex; justify-content:space-between; font-size:.75rem; color:var(--ink-2); margin-top:2px; font-variant-numeric:tabular-nums; }
+.out:not(:empty) { margin-top:12px; }
+.period-form, .ask { display:flex; flex-direction:column; gap:14px; padding:14px; border:1px solid var(--hair); border-radius:10px; background:var(--primary-background-color); }
+.ask { gap:10px; } .ask p { margin:0; line-height:1.45; }
+.period-form .out:empty, .live:empty { display:none; }
+.fields { display:grid; gap:12px 16px; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); border:0; margin:0; padding:0; min-width:0; }
+.fields[hidden] { display:none; }
+.period-form input:not([type="checkbox"]) { font:inherit; width:100%; min-width:0; box-sizing:border-box; padding:8px 10px; border-radius:8px;
+  border:1px solid var(--ink-2); background:var(--surface); color:var(--primary-text-color); color-scheme:light; }
+:host([dark]) .period-form input { color-scheme:dark; }
+.with-unit { display:flex; align-items:center; gap:8px; }
+.check { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.check input { width:18px; height:18px; margin:0; accent-color:var(--primary-color); }
+.live .strip { margin-top:0; } .estimate { margin:10px 0 0; line-height:1.45; } .live .estimate:first-child { margin-top:0; }
+.error { margin:0; color:var(--error-color, #db4437); }
+.properties { margin-top:0; } .properties li { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--hair); }
 @media (max-width: 600px) {
   .content { padding:12px 8px; } .hero .figure { font-size:44px; }
   .facts { grid-template-columns:1fr; gap:2px; } .facts dd { margin-bottom:8px; }

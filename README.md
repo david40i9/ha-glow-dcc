@@ -382,8 +382,8 @@ you switch: see
 
 Glowmarkt's half-hourly cost leaves out the standing charge, and on many DCC
 accounts it is priced from the wrong tariff (for example a two-rate tariff
-priced at one flat rate). Under **Settings → Devices & services → UK Smart Meter Statistics →
-Configure** you can:
+priced at one flat rate). On the UK Smart meter page's [Settings](#settings) tab, or under
+**Settings → Devices & services → UK Smart Meter Statistics → Configure**, you can:
 
 - **Add a tariff period** for electricity or gas: start date, standing charge
   (p/day), unit rate (p/kWh) and, for a two-rate tariff, the off-peak rate and
@@ -410,7 +410,7 @@ before it). With a tariff entered, your standing charge is added once per day (i
 starting at local midnight), and every complete day Glowmarkt's cost is
 compared with your usage × your tariff. If they differ by more than 5% (or
 10p), a warning appears in **Settings → Repairs**. When a change would alter days that have already happened,
-the settings form asks what to do: **from the first day affected** (the default:
+you are asked what to do: **from the first day affected** (the default:
 only those days and later are priced again, earlier days are kept), **only from
 now on** (nothing in the past changes), or **rebuild all cost history** (for when a
 price was entered wrongly). A price change that starts in the future never
@@ -484,15 +484,40 @@ when something seems wrong:
 | Bright rejected the saved email or password | The password changed. | Sign in again when Home Assistant asks. |
 | Fetching all history … / Re-checked … | Back-filling, or the daily look for late readings. | Nothing. |
 
+### Settings
+
+![Settings tab: the tariff for electricity as dated periods with a bar showing the off-peak hours, one of them open for editing with an estimate of the last 30 days at those prices, then late readings, the meter reading, the Energy dashboard, properties and the Bright login](docs/images/settings.png)
+
+Everything under **Configure**, on one page, for administrators only:
+
+- **Your tariff:** past, current and coming prices for each meter, which you
+  can add, edit and remove. While you type, it works out what your last 30 full
+  days would have cost at those prices, next to the cost recorded for them, so
+  a mistyped price stands out and you can try out a new tariff before you
+  switch. (The estimate uses hourly readings, so it is approximate if off-peak
+  starts or ends on a half hour.)
+- **Start from Glowmarkt's** fills in the rate and standing charge Glowmarkt
+  has for you, to check against your bill. It is offered when you have no
+  tariff yet and Glowmarkt has a single rate.
+- **Late readings:** how far back to look each day, and **Check now**.
+- **Meter reading:** type in what your meter shows (see
+  [Estimated meter reading](#estimated-meter-reading)).
+- **Energy dashboard**, **this page** and **properties**, as under Configure.
+- **Bright login:** enter a new password or email address. It is checked with
+  Bright before it is saved.
+
+Each choice is saved as you make it. Saving restarts the integration, which
+usually takes a few seconds, or a few minutes if an import is running.
+
 ### On your phone
 
 ![The page on a phone: History in Home Assistant's light theme and Overview in its dark theme](docs/images/phones.png)
 
 It follows your Home Assistant theme, light or dark, and fits a phone.
 
-To hide the page (or add it, if you said no during setup), go to
-**Configure → Sidebar page**. Everyone who uses this
-Home Assistant sees it. If it says it couldn't be loaded after an update,
+To hide the page, use its Settings tab. To bring it back (or add it, if you
+said no during setup), go to **Configure → Sidebar page**. Everyone who uses
+this Home Assistant sees it, but only administrators see the Settings tab. If it says it couldn't be loaded after an update,
 refresh the browser (in the phone app, pull down to refresh).
 
 ## Sensors
@@ -682,6 +707,9 @@ Thanks to:
   [fork](https://github.com/jonandel/ha-hildebrandglow-dcc);
 - the authors of the [other forks](https://github.com/HandyHat/ha-hildebrandglow-dcc/forks),
   whose endpoint lists helped as a starting point;
+- [Pietro Falcone](https://github.com/pietrouk), whose
+  [Glow Statistics](https://github.com/pietrouk/ha-glow-statistics) gave us the
+  idea of putting the settings on the page;
 - [Hildebrand](https://www.hildebrand.co.uk/) for the
   [Glowmarkt API](https://api.glowmarkt.com/api-docs/v0-1/resourcesys/) and the
   Bright app;
