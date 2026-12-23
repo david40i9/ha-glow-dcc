@@ -52,11 +52,13 @@ from .meter_reading import MeterReadingStore
 from .panel import (
     async_hide_panel_unless_wanted,
     async_show_panel,
+    restarting,
     shows_panel,
     ws_panel_layout,
     ws_panel_status,
 )
 from .reprice import RepriceStore
+from .settings import async_register_commands
 from .statistics import StatisticsImporter
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
@@ -121,6 +123,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, SERVICE_RECHECK_GAPS, _recheck_gaps)
     websocket_api.async_register_command(hass, ws_panel_layout)
     websocket_api.async_register_command(hass, ws_panel_status)
+    async_register_commands(hass)
     return True
 
 
@@ -300,8 +303,12 @@ async def _async_options_updated(
     Only the days priced differently by the change are priced again; the
     importer does that on its first pass after the reload.
     """
-    await entry.runtime_data.importer.async_options_changed(old_options, entry.options)
-    await hass.config_entries.async_reload(entry.entry_id)
+    with restarting(hass, entry):
+        importer = entry.runtime_data.importer
+        await importer.async_options_changed(old_options, entry.options)
+        # The reloaded account reads the log back from storage.
+        await importer.activity.async_save_now()
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool:
@@ -315,6 +322,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> boo
 
 async def async_remove_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> None:
     """Clear this account's warnings and saved meter readings when it is deleted."""
+    async_hide_panel_unless_wanted(hass, entry)
     await MeterReadingStore(hass, entry.entry_id).async_remove()
     await RepriceStore(hass, entry.entry_id).async_remove()
     await ActivityLog(hass, entry.entry_id).async_remove()

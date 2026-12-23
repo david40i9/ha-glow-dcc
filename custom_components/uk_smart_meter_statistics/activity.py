@@ -85,6 +85,10 @@ class ActivityLog:
             self._entries.append(Entry(when=now, level=level, message=message))
         self._store.async_delay_save(self._data, SAVE_DELAY)
 
+    async def async_save_now(self) -> None:
+        """Write the log without waiting, before something reads it back."""
+        await self._store.async_save(self._data())
+
     def _data(self) -> list[dict[str, Any]]:
         return [entry.as_dict() for entry in self._entries]
 
