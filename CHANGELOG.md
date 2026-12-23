@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - New: a **Settings** tab on the UK Smart meter page, for administrators. It
   has everything under Configure, and lets you edit a tariff period instead of

@@ -29,5 +29,5 @@
     "custom_components.uk_smart_meter_statistics"
   ],
   "requirements": [],
-  "version": "0.6.0b1"
+  "version": "0.6.0"
 }
