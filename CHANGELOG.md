@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.3
+
+Smaller fixes from the same audit.
+
+- The page's charts stop splitting use into off-peak and peak from the day
+  you move to a single-rate tariff. Costs were already right.
+- The "cost doesn't match" warning goes away when you remove your tariff,
+  without waiting for a restart.
+- **Configure** waits until the integration is running (for example, not
+  while it is retrying after Bright couldn't be reached). Before, a tariff
+  saved then was never applied to past days.
+- If Glowmarkt stops sending hours it sent before, they keep their stored
+  values, so the running total no longer steps down.
+- Re-entering your Bright password no longer logs a Home Assistant
+  deprecation warning, and still restarts the integration.
+- **Check now** (and the Re-check older gaps action) waits for a check that
+  is already running, and says so if Glowmarkt fails, instead of saying
+  "Done".
+
 ## 0.6.2
 
 Fixes for tariff changes and cost history, found in an audit. Until this

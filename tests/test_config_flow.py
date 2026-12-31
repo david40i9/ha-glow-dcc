@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -149,6 +150,21 @@ async def test_reauth_updates_password(
     assert entry.data[CONF_PASSWORD] == "new-password"
 
 
+async def test_reauth_reloads_without_a_deprecation_warning(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = _entry(hass)
+    entry.add_update_listener(AsyncMock())  # like the integration's own listener
+    mock_account(aioclient_mock)
+    result = await entry.start_reauth_flow(hass)
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_PASSWORD: "new-password"}
+        )
+    reload.assert_called_once_with(entry.entry_id)
+    assert "update listener" not in caplog.text
+
+
 async def test_reauth_wrong_password(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
@@ -186,9 +202,24 @@ def _loaded_entry(hass: HomeAssistant, options: dict[str, Any] | None = None) ->
         unique_id=ACCOUNT_ID,
         data={CONF_USERNAME: "user@example.com", CONF_PASSWORD: "pw"},
         options=options or {},
+        state=ConfigEntryState.LOADED,
     )
     entry.add_to_hass(hass)
     return entry
+
+
+async def test_options_wait_until_the_account_is_running(hass: HomeAssistant) -> None:
+    """A tariff saved while setup is retrying would never price the past again."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ACCOUNT_ID,
+        data={CONF_USERNAME: "user@example.com", CONF_PASSWORD: "pw"},
+        state=ConfigEntryState.SETUP_RETRY,
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "not_loaded"
 
 
 async def _open(hass: HomeAssistant, entry: MockConfigEntry, step: str) -> str:

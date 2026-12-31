@@ -24,6 +24,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
+    HomeAssistantError,
     ServiceValidationError,
 )
 from homeassistant.helpers import config_validation as cv
@@ -117,8 +118,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ]
         if not entries:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="recheck_off")
-        for entry in entries:
-            await entry.runtime_data.importer.async_recheck_now()
+        worked = [await entry.runtime_data.importer.async_recheck_now() for entry in entries]
+        if not all(worked):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recheck_failed")
 
     hass.services.async_register(DOMAIN, SERVICE_RECHECK_GAPS, _recheck_gaps)
     websocket_api.async_register_command(hass, ws_panel_layout)

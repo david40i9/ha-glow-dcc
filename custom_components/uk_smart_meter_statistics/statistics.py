@@ -497,31 +497,37 @@ class StatisticsImporter:
             _LOGGER.debug("Previous import still running; skipping this poll")
             return
         async with self._lock:
-            now = dt_util.utcnow()
-            self.last_attempt = now
-            self._pass_written = 0
-            try:
-                await self._import_all()
-            except GlowmarktAuthError:
-                _LOGGER.warning("Glowmarkt rejected the saved login; asking for a new password")
-                self.last_error = (now, "Bright rejected the saved email or password")
-                self.activity.add(
-                    ERROR,
-                    "Bright rejected the saved email or password. "
-                    "Home Assistant has asked you to sign in again.",
-                )
-                self.entry.async_start_reauth(self.hass)
-            except GlowmarktError as err:
-                _LOGGER.warning("Glowmarkt import failed, will retry next poll: %s", err)
-                self.last_error = (now, str(err))
-                self.activity.add(
-                    WARNING, f"Couldn't get data from Glowmarkt ({err}). Trying again next poll."
-                )
-            else:
-                self.last_success = now
-                self._log_pass()
-            finally:
-                async_dispatcher_send(self.hass, signal_updated(self.entry.entry_id))
+            await self._pass()
+
+    async def _pass(self) -> bool:
+        """One import pass, with the lock held. True if it worked."""
+        now = dt_util.utcnow()
+        self.last_attempt = now
+        self._pass_written = 0
+        try:
+            await self._import_all()
+        except GlowmarktAuthError:
+            _LOGGER.warning("Glowmarkt rejected the saved login; asking for a new password")
+            self.last_error = (now, "Bright rejected the saved email or password")
+            self.activity.add(
+                ERROR,
+                "Bright rejected the saved email or password. "
+                "Home Assistant has asked you to sign in again.",
+            )
+            self.entry.async_start_reauth(self.hass)
+        except GlowmarktError as err:
+            _LOGGER.warning("Glowmarkt import failed, will retry next poll: %s", err)
+            self.last_error = (now, str(err))
+            self.activity.add(
+                WARNING, f"Couldn't get data from Glowmarkt ({err}). Trying again next poll."
+            )
+        else:
+            self.last_success = now
+            self._log_pass()
+            return True
+        finally:
+            async_dispatcher_send(self.hass, signal_updated(self.entry.entry_id))
+        return False
 
     def _log_pass(self) -> None:
         """One line for a successful pass: new data, or nothing new since when."""
@@ -536,10 +542,15 @@ class StatisticsImporter:
         else:
             self.activity.add(INFO, f"Checked Glowmarkt: nothing new. Newest reading is {when}.")
 
-    async def async_recheck_now(self) -> None:
-        """Re-check older gaps on the next pass, whatever the daily schedule says."""
-        self._rechecked.clear()
-        await self.async_update()
+    async def async_recheck_now(self) -> bool:
+        """Re-check older gaps now, whatever the daily schedule says.
+
+        Waits for an import that is already running, rather than skipping, and
+        returns whether the re-check worked.
+        """
+        async with self._lock:
+            self._rechecked.clear()
+            return await self._pass()
 
     def _recheck_window(self, usage: Resource, end: datetime) -> datetime | None:
         """Start of the older-gap re-check, if one is due for this meter."""
@@ -752,6 +763,10 @@ class StatisticsImporter:
         if cost is not None and periods:
             mine = tariff_cost_hours(readings, usage_hours, periods, tz)
             self._check_cost(entity, pairing, glow_hours, mine, usage_hours, tz, source)
+        else:
+            # No tariff to compare with any more: nothing can disagree.
+            self.cost_checks.pop((entity.ve_id, key), None)
+            ir.async_delete_issue(self.hass, DOMAIN, self._cost_issue_id(entity, pairing))
 
     async def _reprice_start(
         self,
@@ -960,6 +975,9 @@ class StatisticsImporter:
             },
         )
 
+    def _cost_issue_id(self, entity: VirtualEntity, pairing: Pairing) -> str:
+        return f"cost_mismatch_{self.entry.entry_id}_{entity.ve_id}_{pairing.usage.key}"
+
     def _check_cost(
         self,
         entity: VirtualEntity,
@@ -977,7 +995,7 @@ class StatisticsImporter:
         self.cost_checks[(entity.ve_id, pairing.usage.key)] = checks
         # Per property, like the other warnings: one property's check must not
         # clear another's warning.
-        issue_id = f"cost_mismatch_{self.entry.entry_id}_{entity.ve_id}_{pairing.usage.key}"
+        issue_id = self._cost_issue_id(entity, pairing)
         bad = [check for check in checks if check.disagrees]
         if not bad or source == SOURCE_TARIFF:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -1075,7 +1093,11 @@ class StatisticsImporter:
         if self._written.get(sid) == (start, base, hours):
             return base
         self._written[sid] = (start, base, hours)
-        rows = build_rows(hours, base)
+        # An hour already stored but missing from this answer (Glowmarkt has
+        # taken it back, or not sent it this time) keeps its stored value:
+        # leaving it out would make every total after it step down.
+        stored = await self._states(sid, start, max(hours) + HOUR)
+        rows = build_rows({**stored, **hours}, base)
         self._pass_written += len(rows)
         async_add_external_statistics(
             self.hass, metadata(series, resource.resource_id, entity.name), rows
@@ -1107,6 +1129,26 @@ class StatisticsImporter:
         if rows:
             return float(rows[-1].get("sum") or 0.0)
         return 0.0
+
+    async def _states(self, sid: str, begin: datetime, end: datetime) -> dict[datetime, float]:
+        """Stored hourly values for ``sid`` that start in ``[begin, end)``."""
+        result = await get_instance(self.hass).async_add_executor_job(
+            statistics_during_period,
+            self.hass,
+            begin,
+            end,
+            {sid},
+            "hour",
+            None,
+            {"state"},
+        )
+        states: dict[datetime, float] = {}
+        for row in result.get(sid, []):
+            hour = dt_util.utc_from_timestamp(row["start"])
+            value = row.get("state")
+            if hour < end and value is not None:
+                states[hour] = float(value)
+        return states
 
     async def _sums(
         self, sid: str, begin: datetime, end: datetime, period: Literal["hour", "month"]

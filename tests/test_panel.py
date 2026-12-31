@@ -197,6 +197,23 @@ async def test_layout_lists_each_meter_with_its_entities_and_statistics(
     assert gas["offpeak"] == []
 
 
+async def test_a_single_rate_period_ends_the_off_peak_split(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_account(aioclient_mock)
+    no_data(aioclient_mock)
+    two_rate = TARIFF["tariffs"]["electricity_import"][0]
+    flat = {"start": "2026-12-01", "standing_charge": 50.0, "unit_rate": 20.0}
+    await _setup(
+        hass, aioclient_mock, options={"tariffs": {"electricity_import": [two_rate, flat]}}
+    )
+    elec = panel_layout(hass)["properties"][0]["meters"][0]
+    assert elec["offpeak"] == [
+        {"start": "2026-01-01", "from": "23:00", "to": "06:00"},
+        {"start": "2026-12-01", "from": None, "to": None},
+    ]
+
+
 async def test_disabled_entities_are_left_out(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:

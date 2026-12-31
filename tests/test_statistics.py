@@ -17,6 +17,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
@@ -30,6 +31,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 
 from custom_components.uk_smart_meter_statistics.api import (
     GlowmarktClient,
+    GlowmarktConnectionError,
     Reading,
     VirtualEntity,
 )
@@ -880,6 +882,40 @@ async def test_recheck_now_action_runs_it_straight_away(
     await hass.services.async_call(DOMAIN, "recheck_gaps", {}, blocking=True)
     await async_wait_recording_done(hass)
     assert len(await _stats(hass, ELEC_SID)) == len(before) + 1
+
+
+async def test_recheck_now_waits_for_a_running_import_and_reports_failure(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    no_pause: None,
+) -> None:
+    entry, _first, _values = await _gap_setup(hass, aioclient_mock, freezer, {"recheck_days": 90})
+    importer = entry.runtime_data.importer
+    release = asyncio.Event()
+    passes: list[str] = []
+
+    async def slow_import() -> None:
+        passes.append("pass")
+        if len(passes) == 1:
+            await release.wait()
+
+    with patch.object(importer, "_import_all", slow_import):
+        running = hass.async_create_task(importer.async_update())
+        await asyncio.sleep(0)
+        check = hass.async_create_task(importer.async_recheck_now())
+        await asyncio.sleep(0)
+        assert passes == ["pass"]  # waiting, not skipped
+        release.set()
+        assert await check is True
+        await running
+    assert passes == ["pass", "pass"]
+
+    with (
+        patch.object(importer, "_import_all", side_effect=GlowmarktConnectionError("timed out")),
+        pytest.raises(HomeAssistantError),
+    ):
+        await hass.services.async_call(DOMAIN, "recheck_gaps", {}, blocking=True)
 
 
 async def test_clearing_cost_history_waits_for_a_running_import(
