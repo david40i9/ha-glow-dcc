@@ -835,9 +835,9 @@ class UkSmartMeterPanel extends HTMLElement {
       : `This changes the cost of days that have already happened, ${from}.`,
     rebuild
       ? [["Work it out again", again("all"), "Takes a few minutes."],
-        ["Only from now on", again("keep"), "Leaves past costs as they are."]]
+        ["Only from now on", again("keep"), "Days before today keep their prices."]]
       : [[since ? `Update costs ${from}` : "Update past costs", again("from"), since ? "Earlier days stay as they are." : null],
-        ["Only from now on", again("keep"), "Leaves past costs as they are."],
+        ["Only from now on", again("keep"), "Days before today keep their prices."],
         since ? ["Rebuild all costs", again("all"), "If an earlier price was wrong too."] : null].filter(Boolean));
   }
 

@@ -62,7 +62,7 @@
     "step": {
       "init": {
         "title": "Tariff and cost",
-        "description": "Glowmarkt's half-hourly cost leaves out the standing charge and is often priced from the wrong tariff. Enter your tariff to add the standing charge, check Glowmarkt's cost every day, and optionally price usage from your tariff instead. If a change would alter days that have already happened, you are asked whether to re-price from the first affected day (earlier days kept), change prices only from now on, or rebuild all cost history.",
+        "description": "Glowmarkt's half-hourly cost leaves out the standing charge and is often priced from the wrong tariff. Enter your tariff to add the standing charge, check Glowmarkt's cost every day, and optionally price usage from your tariff instead. If a change would alter days that have already happened, you are asked whether to re-price from the first affected day (earlier days kept), change prices only from now on (days before today keep their prices), or rebuild all cost history.",
         "menu_options": {
           "add_tariff": "Add a tariff period",
           "remove_tariff": "Remove tariff periods",
@@ -101,7 +101,7 @@
       },
       "cost_source": {
         "title": "Where cost comes from",
-        "description": "Glowmarkt's cost is used unless you choose your tariff for a meter. You need at least one tariff period for that meter first.",
+        "description": "Glowmarkt's cost is used unless you choose your tariff for a meter. You need at least one tariff period for that meter first. Days before your first period keep Glowmarkt's cost.",
         "data": {
           "electricity_import": "Electricity import",
           "gas": "Gas"
@@ -109,7 +109,7 @@
       },
       "reprice": {
         "title": "Past days are affected",
-        "description": "This change would price days that have already happened differently. Choose: from the first day affected (earlier days are kept), only from now on (nothing in the past changes), or rebuild all cost history for the meter (use this if a price was entered wrongly).",
+        "description": "This change would price days that have already happened differently. Choose: from the first day affected (earlier days are kept), only from now on (days before today keep their prices, even for readings that arrive late), or rebuild all cost history for the meter (use this if a price was entered wrongly).",
         "data": {
           "mode": "What to do"
         }

@@ -56,6 +56,8 @@ VE = "00000000-0000-4000-8000-0000000000d9"  # the first property in virtualenti
 STATISTICS = "custom_components.uk_smart_meter_statistics.statistics"
 ELEC_SID = statistic_id(PAIRINGS[0].usage, ELEC)
 COST_SID = statistic_id(PAIRINGS[0].cost, ELEC_COST)  # type: ignore[arg-type]
+# The cost statistic of a meter Glowmarkt has no cost for, priced from your tariff.
+TARIFF_COST_SID = statistic_id(PAIRINGS[0].cost, ELEC)  # type: ignore[arg-type]
 NOW = datetime(2026, 11, 5, 10, 20, tzinfo=UTC)
 START = datetime(2026, 11, 3, 10, tzinfo=UTC)
 
@@ -160,9 +162,17 @@ def _mock_glow(
     cost: Any,
     first: datetime = START,
     tariff_list: Any = None,
+    *,
+    glow_cost: bool = True,
 ) -> None:
     one_property = load_fixture("virtualentity.json")[:1]
-    mock_account(mocked, entities=one_property)
+    resources = load_fixture("virtualentity_resources.json")
+    if not glow_cost:  # Glowmarkt has no electricity cost for this meter
+        resources = {
+            **resources,
+            "resources": [r for r in resources["resources"] if r["resourceId"] != ELEC_COST],
+        }
+    mock_account(mocked, entities=one_property, resources=resources)
     mocked.get(
         f"{BASE}/resource/{ELEC}/first-time", json={"data": {"firstTs": int(first.timestamp())}}
     )
@@ -891,23 +901,23 @@ async def test_clearing_cost_history_waits_for_a_running_import(
         await release.wait()
         order.append("import finished")
 
-    async def clear(_ids: list[str]) -> None:
-        order.append("cleared")
+    async def arrange(*_args: Any) -> None:
+        order.append("arranged")
 
     plan = [(PAIRINGS[0], [(entity, usage, cost)], Reprice(clear=True, since=None))]
     with (
         patch.object(importer, "_import_all", slow_import),
         patch.object(importer, "_plans", return_value=plan),
-        patch.object(importer, "_clear_statistics", clear),
+        patch.object(importer.reprice, "async_set_earliest", arrange),
     ):
         running = hass.async_create_task(importer.async_update())
         await asyncio.sleep(0)
         changing = hass.async_create_task(importer.async_options_changed({}, {}))
         await asyncio.sleep(0)
-        assert order == ["import started"]  # the clear is waiting
+        assert order == ["import started"]  # the rebuild is waiting
         release.set()
         await asyncio.gather(running, changing)
-    assert order == ["import started", "import finished", "cleared"]
+    assert order == ["import started", "import finished", "arranged"]
 
 
 async def test_an_empty_cost_does_not_repeat_the_full_back_fill(
@@ -925,6 +935,7 @@ async def test_an_empty_cost_does_not_repeat_the_full_back_fill(
         _half_hours(DAY, [1.0] * 48),
         _half_hours(DAY, [7.5] * 48),
         first=first,
+        glow_cost=False,
     )
     future = {
         "tariffs": {
@@ -935,7 +946,7 @@ async def test_an_empty_cost_does_not_repeat_the_full_back_fill(
         "cost_source": {"electricity_import": "tariff"},
     }
     entry = await _setup(hass, future)
-    assert await _stats(hass, COST_SID) == []  # nothing to write yet
+    assert await _stats(hass, TARIFF_COST_SID) == []  # nothing to write yet
 
     aioclient_mock.clear_requests()
     _mock_glow(
@@ -943,6 +954,7 @@ async def test_an_empty_cost_does_not_repeat_the_full_back_fill(
         _half_hours(DAY, [1.0] * 48),
         _half_hours(DAY, [7.5] * 48),
         first=first,
+        glow_cost=False,
     )
     await entry.runtime_data.importer.async_update()
     asked = [
@@ -968,7 +980,11 @@ async def test_a_cost_with_nothing_to_price_is_not_back_filled_after_a_restart(
     freezer.move_to(datetime(2026, 11, 4, 10, 10, tzinfo=UTC))
     first = datetime(2026, 10, 1, tzinfo=UTC)
     _mock_glow(
-        aioclient_mock, _half_hours(DAY, [1.0] * 48), _half_hours(DAY, [7.5] * 48), first=first
+        aioclient_mock,
+        _half_hours(DAY, [1.0] * 48),
+        _half_hours(DAY, [7.5] * 48),
+        first=first,
+        glow_cost=False,
     )
     later = {
         "tariffs": {
@@ -980,11 +996,15 @@ async def test_a_cost_with_nothing_to_price_is_not_back_filled_after_a_restart(
     }
     entry = await _setup(hass, later)
     await async_wait_recording_done(hass)
-    assert await _stats(hass, COST_SID) == []
+    assert await _stats(hass, TARIFF_COST_SID) == []
 
     aioclient_mock.clear_requests()
     _mock_glow(
-        aioclient_mock, _half_hours(DAY, [1.0] * 48), _half_hours(DAY, [7.5] * 48), first=first
+        aioclient_mock,
+        _half_hours(DAY, [1.0] * 48),
+        _half_hours(DAY, [7.5] * 48),
+        first=first,
+        glow_cost=False,
     )
     assert await hass.config_entries.async_reload(entry.entry_id)  # like a restart
     await hass.async_block_till_done(wait_background_tasks=True)

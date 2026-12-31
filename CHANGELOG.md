@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.2
+
+Fixes for tariff changes and cost history, found in an audit. Until this
+release, avoid tariff changes and **Rebuild all**.
+
+- **Only from now on** now really leaves the past alone. Before, the next
+  check priced the last 7 days again with the new tariff (and further back if
+  re-checking older gaps is on), and the running total could fall. Days
+  before today now keep their prices, including readings for them that arrive
+  late.
+- Days before your first tariff period keep Glowmarkt's standing charge.
+  Before, entering a first tariff took the standing charge off every earlier
+  day.
+- Choosing **My tariff** for a meter whose first period starts later no longer
+  clears its cost history: Glowmarkt's cost is used until your period starts.
+- If Glowmarkt's tariff request fails during an import, no cost is written
+  until it works, so days are never saved without their standing charge.
+- **Rebuild all** (and any change that needs a rebuild) keeps the old cost
+  history until the new readings are in. A meter Glowmarkt refuses keeps its
+  costs, and is rebuilt once Glowmarkt shares its data again.
+
 ## 0.6.1
 
 - Ready for Home Assistant 2027.1, which changes how the Energy dashboard

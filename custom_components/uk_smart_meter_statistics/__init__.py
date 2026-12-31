@@ -57,7 +57,7 @@ from .panel import (
     ws_panel_layout,
     ws_panel_status,
 )
-from .reprice import RepriceStore
+from .reprice import FixedPricesStore, RepriceStore
 from .settings import async_register_commands
 from .statistics import StatisticsImporter
 
@@ -152,10 +152,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> bool
     await meter_readings.async_load()
     reprice = RepriceStore(hass, entry.entry_id)
     await reprice.async_load()
+    fixed = FixedPricesStore(hass, entry.entry_id)
+    await fixed.async_load()
     activity = ActivityLog(hass, entry.entry_id)
     await activity.async_load()
     activity.add(INFO, "Started: signed in to Bright and found your meters.")
-    importer = StatisticsImporter(hass, entry, client, entities, meter_readings, reprice, activity)
+    importer = StatisticsImporter(
+        hass, entry, client, entities, meter_readings, reprice, activity, fixed=fixed
+    )
     entry.runtime_data = GlowRuntimeData(
         client=client,
         virtual_entities=entities,
@@ -325,6 +329,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: GlowConfigEntry) -> Non
     async_hide_panel_unless_wanted(hass, entry)
     await MeterReadingStore(hass, entry.entry_id).async_remove()
     await RepriceStore(hass, entry.entry_id).async_remove()
+    await FixedPricesStore(hass, entry.entry_id).async_remove()
     await ActivityLog(hass, entry.entry_id).async_remove()
     persistent_notification.async_dismiss(hass, f"{DOMAIN}_welcome_{entry.entry_id}")
     persistent_notification.async_dismiss(hass, f"{DOMAIN}_energy_{entry.entry_id}")

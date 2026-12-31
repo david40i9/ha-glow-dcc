@@ -126,15 +126,27 @@ class Reprice:
     since: date | None = None
 
 
+def uses_tariff(period: TariffPeriod | None, source: str, glow_cost: bool) -> bool:
+    """Whether a day is priced from your tariff rather than Glowmarkt's cost.
+
+    Only a day that one of your periods covers can be. Before your first
+    period, Glowmarkt's cost is used (if Glowmarkt has one for the meter), so
+    choosing "your tariff" with a period that starts later loses nothing.
+    """
+    return period is not None and (source == SOURCE_TARIFF or not glow_cost)
+
+
 def _pricing(
     options: Mapping[str, Any], key: str, glow_cost: bool, day: date
-) -> tuple[bool, TariffPeriod | None, bool]:
-    """Everything that decides how one day is priced, for comparing two settings."""
-    periods = periods_from_options(options, key)
+) -> tuple[bool, TariffPeriod | None]:
+    """Everything that decides how one day is priced, for comparing two settings.
+
+    The standing charge is your period's, or Glowmarkt's on days before your
+    first period, so the period in force says which one too.
+    """
+    period = period_for(periods_from_options(options, key), day)
     source = options.get(OPT_COST_SOURCE, {}).get(key, SOURCE_GLOW)
-    use_tariff = bool(periods) and (source == SOURCE_TARIFF or not glow_cost)
-    # Your standing charge replaces Glowmarkt's as soon as you have any period.
-    return use_tariff, period_for(periods, day), bool(periods)
+    return uses_tariff(period, source, glow_cost), period
 
 
 def reprice_plan(
@@ -148,9 +160,9 @@ def reprice_plan(
     """Which of a meter's past days a change of options prices differently.
 
     Prices only change on the day a period starts (or from the very first day,
-    when a meter gains or loses its tariff or its cost source), so it is enough
-    to compare the old and new settings on those days. A period that starts
-    after ``today`` prices no day that has already happened.
+    when the cost source changes), so it is enough to compare the old and new
+    settings on those days. A period that starts after ``today`` prices no day
+    that has already happened.
 
     ``glow_cost`` says whether Glowmarkt has a cost for the meter: without one,
     your tariff prices it whatever the cost source says.
@@ -170,9 +182,10 @@ def reprice_plan(
     )
     if since is None or since > today:
         return Reprice()
-    # Pricing from your tariff leaves out days before its first period. If such
-    # days would now lose a cost they had, start that meter's cost history again.
-    if _pricing(new, key, glow_cost, today)[0] and new_periods[0].start > since:
+    # Without a Glowmarkt cost, days before your first period have no cost. If
+    # such days would now lose a cost they had, start that meter's cost history
+    # again, because pricing again can't take rows away.
+    if not glow_cost and new_periods and new_periods[0].start > since:
         return Reprice(clear=True)
     return Reprice(since=since)
 
@@ -238,6 +251,48 @@ def add_standing_charges(
         if period is not None:
             result[hour] += period.standing_charge / 100
     return result
+
+
+def standing_periods(
+    periods: list[TariffPeriod], glow_standing: list[TariffPeriod]
+) -> list[TariffPeriod]:
+    """Standing charges by day: yours, and Glowmarkt's before your first period."""
+    if not periods:
+        return glow_standing
+    return [p for p in glow_standing if p.start < periods[0].start] + periods
+
+
+def price_hours(
+    readings: Iterable[Reading],
+    usage_hours: Mapping[datetime, float],
+    glow_hours: Mapping[datetime, float],
+    glow_standing: list[TariffPeriod],
+    periods: list[TariffPeriod],
+    source: str,
+    *,
+    glow_cost: bool,
+    tz: tzinfo,
+    days: tuple[date, date] = (date.min, date.max),
+) -> dict[datetime, float]:
+    """The cost of each complete hour, standing charge included, in GBP.
+
+    A day is priced from your tariff if a period covers it and you chose your
+    tariff (or Glowmarkt has no cost), otherwise from Glowmarkt's cost. Only
+    hours on local days from ``days[0]`` up to, not including, ``days[1]`` are
+    priced.
+    """
+    lo, hi = days
+    wanted = [hour for hour in usage_hours if lo <= local_day(hour, tz) < hi]
+    mine = tariff_cost_hours(readings, wanted, periods, tz) if periods else {}
+    unit: dict[datetime, float] = {}
+    for hour in wanted:
+        if uses_tariff(period_for(periods, local_day(hour, tz)), source, glow_cost):
+            if hour in mine:
+                unit[hour] = mine[hour]
+        elif hour in glow_hours:
+            unit[hour] = glow_hours[hour]
+    standing = standing_periods(periods, glow_standing)
+    return add_standing_charges(unit, standing, tz) if standing else unit
 
 
 def local_midnight(value: datetime, tz: tzinfo) -> datetime:

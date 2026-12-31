@@ -83,7 +83,7 @@ from .const import (
     OPT_RECHECK_DAYS,
 )
 from .meter_reading import READING_METERS, MeterReadingStore, estimate
-from .reprice import RepriceStore
+from .reprice import REBUILD, FixedPricesStore, RepriceStore
 from .tariff import (
     OPT_COST_SOURCE,
     SOURCE_GLOW,
@@ -91,13 +91,13 @@ from .tariff import (
     DayCheck,
     Reprice,
     TariffPeriod,
-    add_standing_charges,
     compare_days,
     complete_local_days,
     local_day,
     local_midnight,
     period_for,
     periods_from_options,
+    price_hours,
     reprice_plan,
     tariff_cost_hours,
 )
@@ -339,6 +339,7 @@ class StatisticsImporter:
         reprice: RepriceStore,
         activity: ActivityLog,
         *,
+        fixed: FixedPricesStore | None = None,
         chunk_pause: float = 1.0,
     ) -> None:
         self.hass = hass
@@ -347,6 +348,8 @@ class StatisticsImporter:
         self.entities = entities
         self.meter_readings = meter_readings
         self.reprice = reprice
+        # Earlier settings that still price days already gone ("Only from now on").
+        self.fixed = fixed or FixedPricesStore(hass, entry.entry_id)
         # Plain-English log of what happened, shown on the Smart meter page.
         self.activity = activity
         # Set by the options form just before it saves; used once.
@@ -441,28 +444,43 @@ class StatisticsImporter:
         By default only the days from the first one that is priced differently
         are priced again (the next import does it, from the date kept in
         storage); earlier days are kept. A change that would leave hours
-        without a cost clears that meter's cost history so it is built again.
-        The options form can instead pick "keep" (leave the past alone) or
-        "all" (clear and rebuild every affected meter's cost history).
+        without a cost has that meter's cost history built again. The options
+        form can instead pick "keep" (days before today keep the old settings'
+        prices, even for readings that arrive late) or "all" (build every
+        affected meter's cost history again).
+
+        A rebuild clears the old cost history only once the meter's next
+        import has its readings, so a meter Glowmarkt refuses keeps its costs.
         """
-        # Wait for an import that is already running: it would otherwise write
-        # its last days back after the history has been cleared.
+        # Wait for an import that is already running, so it can't write its
+        # days back over what is arranged here.
         async with self._lock:
             mode, self.reprice_mode = self.reprice_mode, None
-            if mode == REPRICE_KEEP:
-                return
-            clear_ids: list[str] = []
+            today = dt_util.now().date()
             for pairing, owners, plan in self._plans(old, new):
+                if not (plan.clear or plan.since):
+                    continue
                 key = pairing.usage.key
-                rebuild = plan.clear or (mode == REPRICE_ALL and plan.since is not None)
-                for entity, usage, cost in owners:
-                    if rebuild:
-                        clear_ids.append(statistic_id(pairing.cost, (cost or usage).resource_id))
-                        await self.reprice.async_clear(entity.ve_id, key)
-                    elif plan.since is not None:
-                        await self.reprice.async_set_earliest(entity.ve_id, key, plan.since)
-            if clear_ids:
-                await self._clear_statistics(clear_ids)
+                if mode == REPRICE_KEEP:
+                    await self.fixed.async_fix(key, today, old)
+                    continue
+                rebuild = plan.clear or mode == REPRICE_ALL
+                since = REBUILD if rebuild or plan.since is None else plan.since
+                await self.fixed.async_release(key, since)
+                for entity, usage, _cost in owners:
+                    await self.reprice.async_set_earliest(entity.ve_id, key, since)
+                    if rebuild and usage.resource_id in self.refused:
+                        self.activity.add(
+                            WARNING,
+                            f"Glowmarkt refuses {pairing.usage.label} data for "
+                            f"{entity.name or 'a property'}, so its cost history is kept "
+                            "for now. It is built again once Glowmarkt shares the data.",
+                        )
+
+    async def _clear_statistic(self, sid: str) -> None:
+        """Clear one statistic before it is built again from the start."""
+        await self._clear_statistics([sid])
+        self._written.pop(sid, None)
 
     async def _clear_statistics(self, statistic_ids: list[str]) -> None:
         done: asyncio.Future[None] = self.hass.loop.create_future()
@@ -614,10 +632,13 @@ class StatisticsImporter:
         end: datetime,
     ) -> None:
         tz = dt_util.get_default_time_zone()
-        periods = periods_from_options(self.entry.options, pairing.usage.key)
+        key = pairing.usage.key
+        periods = periods_from_options(self.entry.options, key)
+        source = self.entry.options.get(OPT_COST_SOURCE, {}).get(key, SOURCE_GLOW)
+        fixed = self.fixed.get(key)
         # The cost statistic is keyed on Glowmarkt's cost resource, or on the
         # usage resource when there is none and your tariff prices it.
-        cost_resource = cost or (usage if periods else None)
+        cost_resource = cost or (usage if periods or any(f.periods for f in fixed) else None)
         sids = [statistic_id(pairing.usage, usage.resource_id)]
         if cost_resource is not None and pairing.cost is not None:
             sids.append(statistic_id(pairing.cost, cost_resource.resource_id))
@@ -625,13 +646,12 @@ class StatisticsImporter:
         summary = self.summaries.setdefault((entity.ve_id, pairing.usage.key), MeterSummary())
         summary.periods = periods
         since = local_day(end, tz) - timedelta(days=SUMMARY_DAYS - 1)
-        # Priced from your tariff, cost exists only from its first period: a
-        # meter with no usage since then has nothing to price (see _window_start).
-        source = self.entry.options.get(OPT_COST_SOURCE, {}).get(pairing.usage.key, SOURCE_GLOW)
-        use_mine = bool(periods) and (source == SOURCE_TARIFF or cost is None)
+        # Without a Glowmarkt cost, cost exists only from your tariff's first
+        # period: a meter with no usage since then has nothing to price (see
+        # _window_start).
         priced_from = (
             local_midnight(datetime.combine(periods[0].start, time(12), tzinfo=tz), tz)
-            if use_mine
+            if periods and cost is None and not fixed
             else None
         )
 
@@ -654,7 +674,7 @@ class StatisticsImporter:
         readings = await self.client.get_readings_chunked(
             usage.resource_id, start, end, pause=self.chunk_pause
         )
-        self._backfilled.update(sids)
+        self._backfilled.add(sids[0])
         if recheck_from is not None:
             self._rechecked[usage.resource_id] = end
             self.activity.add(
@@ -673,11 +693,15 @@ class StatisticsImporter:
         await self._update_meter_reading(entity, pairing, usage, summary, start, base, usage_hours)
 
         if cost_resource is None or pairing.cost is None:
+            if pending == REBUILD and pairing.cost is not None:
+                # No cost any more: the old cost history goes.
+                await self._clear_statistic(statistic_id(pairing.cost, usage.resource_id))
             if pending is not None:
-                await self.reprice.async_clear(entity.ve_id, pairing.usage.key)
+                await self.reprice.async_clear(entity.ve_id, key)
             return
 
         glow_hours: dict[datetime, float] = {}
+        glow_standing: list[TariffPeriod] = []
         if cost is not None:
             cost_readings = await self.client.get_readings_chunked(
                 cost.resource_id, start, end, pause=self.chunk_pause
@@ -689,23 +713,44 @@ class StatisticsImporter:
                 for hour, value in complete_hours(cost_readings, scale=0.01).items()
                 if hour in usage_hours
             }
-        mine = tariff_cost_hours(readings, usage_hours, periods, tz) if periods else {}
+            # Raises if Glowmarkt can't say, so no day is written without its
+            # standing charge; the next poll tries again.
+            glow_standing = await self._glow_standing_periods(cost)
 
-        unit_cost = mine if use_mine else glow_hours
-        # The standing charge comes from your tariff if you have entered one,
-        # otherwise from Glowmarkt's own tariff history.
-        glow_standing = await self._glow_standing_periods(cost) if cost else []
-        standing = periods or glow_standing
-        total = add_standing_charges(unit_cost, standing, tz) if standing else unit_cost
+        # Days before an "Only from now on" change keep the settings they had.
+        total: dict[datetime, float] = {}
+        begins = date.min
+        for item in [*fixed, None]:
+            ends = item.until if item is not None else date.max
+            settings = item.options(key) if item is not None else self.entry.options
+            total.update(
+                price_hours(
+                    readings,
+                    usage_hours,
+                    glow_hours,
+                    glow_standing,
+                    periods_from_options(settings, key),
+                    settings.get(OPT_COST_SOURCE, {}).get(key, SOURCE_GLOW),
+                    glow_cost=cost is not None,
+                    tz=tz,
+                    days=(begins, ends),
+                )
+            )
+            begins = ends
+        cost_sid = statistic_id(pairing.cost, cost_resource.resource_id)
+        if pending == REBUILD:
+            await self._clear_statistic(cost_sid)
         await self._write(pairing.cost, cost_resource, entity, total, start)
+        self._backfilled.add(cost_sid)
         if pending is not None:
-            await self.reprice.async_clear(entity.ve_id, pairing.usage.key)
+            await self.reprice.async_clear(entity.ve_id, key)
         summary.cost = daily_totals(total, tz, since)
         summary.glow_standing = glow_standing
         if cost is not None and not periods:
             summary.glow_tariff = await self._glow_current_tariff(cost)
 
         if cost is not None and periods:
+            mine = tariff_cost_hours(readings, usage_hours, periods, tz)
             self._check_cost(entity, pairing, glow_hours, mine, usage_hours, tz, source)
 
     async def _reprice_start(
@@ -736,6 +781,8 @@ class StatisticsImporter:
 
         The earliest one is also used for days before it, because Glowmarkt
         keeps no tariff history from before the account was registered.
+        Raises if the request fails and there is no earlier answer to use: an
+        empty list means Glowmarkt has no standing charge, not that it failed.
         """
         cached = self._glow_standing.get(cost.resource_id)
         now = dt_util.utcnow()
@@ -745,7 +792,9 @@ class StatisticsImporter:
             history = await self.client.get_standing_charge_history(cost.resource_id)
         except (GlowmarktConnectionError, GlowmarktRequestError) as err:
             _LOGGER.debug("Could not read Glowmarkt's tariff history: %s", err)
-            return cached[1] if cached else []
+            if cached:
+                return cached[1]
+            raise
         periods = [
             TariffPeriod(start=date.min if i == 0 else day, standing_charge=pence, unit_rate=0.0)
             for i, (day, pence) in enumerate(history)
