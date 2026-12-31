@@ -25,7 +25,9 @@ from .helpers import BASE, mock_account
 from .test_statistics import (
     COST_SID,
     ELEC_COST,
+    ELEC_SID,
     _change_options,
+    _issue_ids,
     _mock_glow,
     _ranged,
     _setup,
@@ -256,3 +258,28 @@ async def test_rebuild_keeps_the_costs_of_a_meter_glowmarkt_refuses(
     assert min(after) == "2026-11-01"
     assert after["2026-11-10"] == before["2026-11-10"] + 0.01  # the new 51p standing charge
     assert not await _drops(hass)
+
+
+async def test_hours_glowmarkt_takes_back_keep_their_stored_values(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _start(hass, aioclient_mock, freezer, _options([]))
+    usage: list[float | None] = [1.0] * COUNT
+    gone = int((datetime(2026, 12, 8, 10, tzinfo=UTC) - FIRST).total_seconds() // 1800)
+    for i in range(gone, gone + 6):  # 10:00 to 13:00 on 8 December
+        usage[i] = None
+    aioclient_mock.clear_requests()
+    _glow(aioclient_mock, usage)
+    await _poll(hass, entry)
+    rows = await _stats(hass, ELEC_SID)
+    assert all(b["sum"] >= a["sum"] for a, b in itertools.pairwise(rows))
+    assert rows[-1]["sum"] == pytest.approx(sum(r["state"] for r in rows))
+
+
+async def test_removing_the_tariff_clears_the_cost_warning(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _start(hass, aioclient_mock, freezer, _options([_period("2026-01-01", 30.0)]))
+    assert any("cost_mismatch" in issue for issue in _issue_ids(hass))
+    await _change_options(hass, entry, _options([]), "from")
+    assert not any("cost_mismatch" in issue for issue in _issue_ids(hass))

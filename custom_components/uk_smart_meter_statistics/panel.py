@@ -108,17 +108,25 @@ def _entity_ids(registry: er.EntityRegistry, ve_id: str, key: str) -> dict[str, 
     return found
 
 
-def _offpeak(entry: GlowConfigEntry, key: str) -> list[dict[str, str]]:
-    """Your tariff's off-peak windows, per period, for colouring the charts."""
-    return [
-        {
-            "start": period.start.isoformat(),
-            "from": period.offpeak_start.strftime("%H:%M"),
-            "to": period.offpeak_end.strftime("%H:%M"),
-        }
-        for period in periods_from_options(entry.options, key)
-        if period.has_offpeak and period.offpeak_start and period.offpeak_end
-    ]
+def _offpeak(entry: GlowConfigEntry, key: str) -> list[dict[str, str | None]]:
+    """Your tariff's off-peak windows, per period, for colouring the charts.
+
+    A single-rate period is listed too, with no times, so the split stops
+    on the day you move to a single-rate tariff.
+    """
+    windows: list[dict[str, str | None]] = []
+    for period in periods_from_options(entry.options, key):
+        two = period.has_offpeak and period.offpeak_start and period.offpeak_end
+        windows.append(
+            {
+                "start": period.start.isoformat(),
+                "from": period.offpeak_start.strftime("%H:%M")
+                if two and period.offpeak_start
+                else None,
+                "to": period.offpeak_end.strftime("%H:%M") if two and period.offpeak_end else None,
+            }
+        )
+    return windows
 
 
 def panel_layout(hass: HomeAssistant) -> dict[str, Any]:

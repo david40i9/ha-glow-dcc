@@ -56,6 +56,9 @@
     },
     "recheck_off": {
       "message": "Re-checking older gaps is turned off. Choose a period under Configure → Re-check older gaps first."
+    },
+    "recheck_failed": {
+      "message": "Couldn't finish the check, because Glowmarkt didn't answer properly. The activity log on the Overview says more. It tries again at the next check."
     }
   },
   "options": {
@@ -141,7 +144,8 @@
     "abort": {
       "energy_added": "Added. Your electricity (and gas) statistics are now on the Energy dashboard.",
       "energy_already_set_up": "Your Energy dashboard already has a grid or gas source, so it was left alone. Edit it under Settings → Dashboards → Energy to use the \"Smart meter\" statistics.",
-      "energy_unavailable": "The statistics could not be added automatically. Add them under Settings → Dashboards → Energy."
+      "energy_unavailable": "The statistics could not be added automatically. Add them under Settings → Dashboards → Energy.",
+      "not_loaded": "UK Smart Meter Statistics isn't running at the moment, for example because it can't reach Bright. Try again once it has started."
     }
   },
   "issues": {

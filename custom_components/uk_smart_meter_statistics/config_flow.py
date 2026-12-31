@@ -9,6 +9,7 @@ from typing import Any
 import probatio as vol
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -194,9 +195,12 @@ class GlowDccConfigFlow(ConfigFlow, domain=DOMAIN):
             if account_id is not None:
                 await self.async_set_unique_id(account_id)
                 self._abort_if_unique_id_mismatch(reason="wrong_account")
-                return self.async_update_reload_and_abort(
+                # The update listener ignores a new password, so reload here.
+                result = self.async_update_and_abort(
                     entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD]}
                 )
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return result
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=REAUTH_SCHEMA,
@@ -242,6 +246,10 @@ class GlowDccOptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Menu."""
+        if self.config_entry.state is not ConfigEntryState.LOADED:
+            # A change made now would miss what the running account does with
+            # it (pricing past days again, the sidebar page), so wait.
+            return self.async_abort(reason="not_loaded")
         options = ["add_tariff", "cost_source"]
         if self.config_entry.options.get(OPT_TARIFFS):
             options.insert(1, "remove_tariff")

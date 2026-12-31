@@ -154,10 +154,11 @@ class Fmt {
 }
 
 // Off-peak: which tariff period applies on a day, and whether a clock time is inside its window.
+// A single-rate period has no window (from and to are null).
 function isOffpeak(periods, dayKey, clock) {
   let period = null;
   for (const p of periods) if (p.start <= dayKey) period = p;
-  if (!period) return false;
+  if (!period || !period.from || !period.to) return false;
   const { from, to } = period;
   return from <= to ? clock >= from && clock < to : clock >= from || clock < to;
 }
@@ -608,7 +609,7 @@ class UkSmartMeterPanel extends HTMLElement {
         meterTitle(meter, color, "h2", this._layout.properties.length > 1 ? ` · ${meter.property}` : null));
       if (this._isQuiet(meter)) { section.append(this._quietBanner(meter)); wrap.append(section); continue; }
       const rows = (hourly[meter.usage_statistic] || []).filter((r) => r.change !== null && r.change !== undefined);
-      const split = meter.offpeak.length > 0;
+      const split = meter.offpeak.some((p) => p.from);
       const band = (date) => (isOffpeak(meter.offpeak, f.dayKey(date), f.clock(date)) ? 0 : 1);
       // Daily use, from the hourly readings so each day splits into off-peak and peak.
       const byDay = new Map();
