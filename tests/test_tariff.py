@@ -203,9 +203,10 @@ def test_a_new_period_in_the_past_reprices_from_its_start() -> None:
 
 
 def test_a_different_cost_source_reprices_the_past() -> None:
-    # Pricing everything from a tariff that starts later would leave the days
-    # before it with no cost, so that meter's history is built again.
-    assert _plan(_options(TWO_RATE), _options(TWO_RATE, source="tariff")).clear
+    # Days before the tariff's first period keep Glowmarkt's cost, so only the
+    # days from that period on are priced again.
+    plan = _plan(_options(TWO_RATE), _options(TWO_RATE, source="tariff"))
+    assert plan == Reprice(since=TWO_RATE.start)
     same = _options(TWO_RATE, source="tariff")
     assert _plan(same, _options(TWO_RATE, source="tariff")) == Reprice()
 

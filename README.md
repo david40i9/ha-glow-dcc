@@ -391,7 +391,8 @@ priced at one flat rate). On the UK Smart meter page's [Settings](#settings) tab
   price change; history is priced by the period each day falls in. The
   tariff applies to that meter at every property on the account.
 - **Choose where cost comes from** for each meter: Glowmarkt's cost (the
-  default) or your tariff.
+  default) or your tariff. Days before your first tariff period keep
+  Glowmarkt's cost, so you can choose your tariff before it starts.
 - **Add to the Energy dashboard:** adds your electricity (and gas) as the
   grid and gas sources, but only if the dashboard has neither yet.
 - **Re-check older gaps:** once a day, go back over the last 30 days (or 90
@@ -407,14 +408,19 @@ priced at one flat rate). On the UK Smart meter page's [Settings](#settings) tab
 Without a tariff entered, the daily standing charge is taken from
 Glowmarkt's own tariff history (its earliest entry is also used for days
 before it). With a tariff entered, your standing charge is added once per day (in the hour
-starting at local midnight), and every complete day Glowmarkt's cost is
+starting at local midnight), and Glowmarkt's is still used for days before
+your first period. Every complete day Glowmarkt's cost is
 compared with your usage × your tariff. If they differ by more than 5% (or
 10p), a warning appears in **Settings → Repairs**. When a change would alter days that have already happened,
 you are asked what to do: **from the first day affected** (the default:
 only those days and later are priced again, earlier days are kept), **only from
-now on** (nothing in the past changes), or **rebuild all cost history** (for when a
+now on** (days before today keep their prices, even for readings that arrive
+late), or **rebuild all cost history** (for when a
 price was entered wrongly). A price change that starts in the future never
-touches the past. If Home Assistant restarts part-way through a re-price it carries on.
+touches the past. If Home Assistant restarts part-way through a re-price it
+carries on. A rebuild replaces the old cost history only once the new
+readings are in, so if Glowmarkt is refusing a meter's data, its costs are
+kept until the data comes back.
 
 ## The UK Smart meter page
 
