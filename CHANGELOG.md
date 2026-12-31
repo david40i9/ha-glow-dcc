@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1
+
+- Ready for Home Assistant 2027.1, which changes how the Energy dashboard
+  stores its settings. Without this, **Add to the Energy dashboard** would
+  always say it couldn't add anything (it never overwrote anything). It now
+  works on 2027.1 and on earlier versions, and still only adds to a dashboard
+  with no grid or gas source yet.
+
 ## 0.6.0
 
 - New: a **Settings** tab on the UK Smart meter page, for administrators. It
