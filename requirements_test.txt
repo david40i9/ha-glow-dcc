@@ -2,6 +2,6 @@
 # Home Assistant version, pytest, pytest-asyncio and pytest-cov.
 pytest-homeassistant-custom-component==0.13.375
 ruff==0.17.6
-mypy==2.4.1
+mypy==2.5.0
 # habluetooth 10 dropped recover_adapter, which the test plugin above still patches.
 habluetooth<10
